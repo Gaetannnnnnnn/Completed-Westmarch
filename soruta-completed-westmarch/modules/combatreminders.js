@@ -17,9 +17,32 @@ import { Dialog } from "./compat.js";
 import { tl } from "./i18n.js";
 
 const on = (k) => { try { return game.settings.get(MOD, k); } catch { return false; } };
-// Opt-out par joueur (réglage client) : ce client a-t-il coupé les rappels ?
-const _muted = () => { try { return game.settings.get(MOD, "combatRemindersOff") === true; } catch { return false; } };
+// Opt-out par joueur (réglage compte) : « tout couper » OU un type précis.
+// type ∈ {react, bonus, mastery, advantage}.
+const _REM_OFF = { react: "remOffReact", bonus: "remOffBonus", mastery: "remOffMastery", advantage: "remOffAdvantage" };
+function _muted(type) {
+    try {
+        if (game.settings.get(MOD, "combatRemindersOff") === true) return true;   // tout coupé
+        const k = _REM_OFF[type];
+        return k ? game.settings.get(MOD, k) === true : false;
+    } catch { return false; }
+}
 const _log = (...a) => journal.debug(`%c[WM combat]`, "color:#c9a227", ...a);
+
+// ── Réaction déjà utilisée ce round ? (économie : 1 réaction / round) ──────────
+// Clé « combat:round » stockée en flag SUR L'ACTEUR → synchronisée entre clients
+// (le joueur ciblé pose le flag ; le client de l'attaquant le lit au prompt suivant).
+function _reactKey() { const c = game.combat; return c ? `${c.id}:${c.round}` : null; }
+function _reactionSpent(actor) {
+    const key = _reactKey();
+    if (!key) return false;                 // hors combat : pas de limite de round
+    try { return actor?.getFlag?.(MOD, "reactSpent") === key; } catch { return false; }
+}
+function _markReactionSpent(actor) {
+    const key = _reactKey();
+    if (!key) return;
+    try { actor?.setFlag?.(MOD, "reactSpent", key); } catch (e) {}
+}
 
 // ── Détection des réactions d'un acteur (items/activités de type "reaction") ──
 function reactionItems(actor) {
@@ -62,8 +85,8 @@ function _availLabel(it) {
 // ── Pop-up JOUEUR : « tu peux réagir » (interface avec images) ────────────────
 async function showReactionPrompt({ promptId, actorId, attacker, reactionIds }) {
     const clearGm = () => { const gm = partyGmOf(game.user); if (gm) gm.query("westmarch.reactClear", { promptId }).catch(() => {}); };
-    // Ce joueur a coupé les rappels → on ferme la notif du MJ et on n'affiche rien.
-    if (_muted()) { clearGm(); return; }
+    // Ce joueur a coupé les rappels de réaction → on ferme la notif du MJ et rien.
+    if (_muted("react")) { clearGm(); return; }
 
     const actor = game.actors.get(actorId);
     if (!actor) { clearGm(); return; }
@@ -101,6 +124,7 @@ async function showReactionPrompt({ promptId, actorId, attacker, reactionIds }) 
                 root.querySelectorAll?.(".scwm-react-opt").forEach(b => b.addEventListener("click", async () => {
                     const it = actor.items.get(b.dataset.id);
                     try { await (it?.use?.() ?? it?.roll?.()); } catch (e) { journal.avert(tl("[{0}] usage réaction :", MOD), e); }
+                    _markReactionSpent(actor);   // 1 réaction/round : plus de prompt ce round
                     try { dlg?.close?.(); } catch (e) {}
                 }));
             }
@@ -142,7 +166,15 @@ function onPreAttack(workflow) {
     for (const t of targets) {
         const actor = t?.actor ?? t?.document?.actor;
         if (!actor || actor.type !== "character") continue;
-        const reacts = reactionItems(actor);
+        if (_reactionSpent(actor)) {                 // réaction déjà utilisée ce round → pas de re-prompt
+            _log(tl("réaction déjà utilisée ce round pour {0} — prompt ignoré", actor.name));
+            continue;
+        }
+        // Réactions disponibles : on écarte celles à charges épuisées.
+        const reacts = reactionItems(actor).filter(it => {
+            const u = it.system?.uses;
+            return !(u && (u.max ?? 0) > 0 && (u.value ?? 0) <= 0);
+        });
         if (!reacts.length) continue;
         const owner = ownerUserOf(actor);
         if (!owner) continue;                       // personne (de connecté) pour réagir
@@ -226,7 +258,7 @@ function _cleaveKey(attacker) {
     return c ? `${c.id}:${attacker.id}:${c.round}.${c.turn}` : `noc:${attacker.id}`;
 }
 async function offerCleave(attacker, item) {
-    if (_muted()) return;                           // ce joueur a coupé les rappels
+    if (_muted("mastery")) return;                  // ce joueur a coupé les maîtrises
     if (!attacker?.isOwner) return;                 // seul le contrôleur propose
     const key = _cleaveKey(attacker);
     if (_cleaveTurn.get(key)) return;               // déjà proposé ce tour
@@ -267,7 +299,7 @@ function onAttackComplete(workflow) {
 
     // Info perso → chuchoté au joueur propriétaire (via son client si c'est lui).
     if (!m.gm) {
-        if (_muted()) return;                    // ce joueur a coupé les rappels
+        if (_muted("mastery")) return;           // ce joueur a coupé les maîtrises
         const owner = ownerUserOf(attacker);
         ChatMessage.create({
             whisper: owner ? [owner.id] : ChatMessage.getWhisperRecipients("GM").map(u => u.id),
@@ -408,7 +440,7 @@ function smiteOptions(actor) {
     });
 }
 async function onBonusReminder(workflow) {
-    if (!on("enableBonusReminder") || _muted()) return;
+    if (!on("enableBonusReminder") || _muted("bonus")) return;
     const attacker = workflow?.actor;
     const item     = workflow?.item;
     if (!attacker || !item) return;
@@ -469,7 +501,7 @@ const DIS_ATTACKER = { // condition SUR L'ATTAQUANT → désavantage
 };
 
 function onAdvantageReminder(workflow) {
-    if (!on("enableAdvantageReminder") || _muted()) return;
+    if (!on("enableAdvantageReminder") || _muted("advantage")) return;
     const attacker = workflow?.actor;
     const item = workflow?.item;
     if (!attacker) return;
@@ -510,10 +542,10 @@ export function CombatRemindersHooks() {
     // API de diagnostic exposée IMMÉDIATEMENT (pas dans "ready") pour être fiable.
     try {
         const mod = game.modules.get(MOD);
-        if (mod) mod.api = { ...(mod.api ?? {}), combatBuild: "4.9.3", combatDebug: () => {
+        if (mod) mod.api = { ...(mod.api ?? {}), combatBuild: "4.10.0", combatDebug: () => {
             const midi = game.modules.get("midi-qol");
             return {
-                build: "4.9.3",
+                build: "4.10.0",
                 midiPresent: !!midi, midiActive: !!midi?.active,
                 react: on("enableReactReminder"), bonus: on("enableBonusReminder"),
                 mastery: on("enableMasteryReminder"), advantage: on("enableAdvantageReminder")

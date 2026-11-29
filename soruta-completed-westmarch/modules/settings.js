@@ -463,8 +463,29 @@ export function registerSettings() {
     // Opt-out PAR JOUEUR (réglage du compte, visible et modifiable par chacun) :
     // coupe les pop-ups/chuchotements de rappels de combat sur SON écran.
     game.settings.register(MOD, "combatRemindersOff", {
-        name: tl("Désactiver mes rappels de combat"),
-        hint: tl("Coché = tu ne reçois plus les pop-ups et chuchotements de rappels de combat (réactions, châtiments/smite, avantage/désavantage, maîtrises). N'affecte que TON écran, pas les autres joueurs ni le MJ."),
+        name: tl("Désactiver TOUS mes rappels de combat"),
+        hint: tl("Coché = tu ne reçois plus aucun pop-up ni chuchotement de rappel de combat (réactions, châtiments/smite, avantage/désavantage, maîtrises). N'affecte que TON écran. Pour n'en couper que certains, utilise les cases ci-dessous."),
+        scope: "user", config: true, type: Boolean, default: false
+    });
+    // Opt-out PAR TYPE (compte joueur) : couper seulement certains rappels.
+    game.settings.register(MOD, "remOffReact", {
+        name: tl("— couper mes rappels de réaction"),
+        hint: tl("Coché = plus de pop-up « réaction possible » sur ton écran (les autres rappels restent)."),
+        scope: "user", config: true, type: Boolean, default: false
+    });
+    game.settings.register(MOD, "remOffBonus", {
+        name: tl("— couper mes rappels d'action bonus (châtiment/smite)"),
+        hint: tl("Coché = plus de pop-up de châtiment/smite après un coup sur ton écran."),
+        scope: "user", config: true, type: Boolean, default: false
+    });
+    game.settings.register(MOD, "remOffMastery", {
+        name: tl("— couper mes rappels de maîtrise d'arme"),
+        hint: tl("Coché = plus de chuchotement/proposition de maîtrise d'arme (y compris Cleave) sur ton écran."),
+        scope: "user", config: true, type: Boolean, default: false
+    });
+    game.settings.register(MOD, "remOffAdvantage", {
+        name: tl("— couper mes rappels avantage / désavantage"),
+        hint: tl("Coché = plus de chuchotement avantage/désavantage au jet d'attaque sur ton écran."),
         scope: "user", config: true, type: Boolean, default: false
     });
     game.settings.register(MOD, "hidePlayerStarTab", B(

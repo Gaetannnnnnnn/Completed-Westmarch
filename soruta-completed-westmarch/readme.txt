@@ -3,7 +3,7 @@
                    Module Foundry VTT — Privé
 ================================================================================
 
-Version : 7.1.5
+Version : 7.1.6
 Auteur  : Soruta (Discord : s0ruta)
 Système : dnd5e sur Foundry VTT v13+ (ciblé v14)
 Accès   : © 2026 Soruta — Tous droits réservés. Usage personnel autorisé.
@@ -217,6 +217,24 @@ Tout diagnostic doit passer par le compte GM en reproduisant l'interaction UI.
 ================================================================================
                    COMPLETED WESTMARCH — MISES À JOUR
 ================================================================================
+
+v7.1.6 | 2026-11-29
+   - Correctif — Rappels de réaction (retour de session). Le pop-up « réaction
+     possible » revenait à CHAQUE attaque subie, et chaque « oui » ré-appliquait
+     la réaction (effet dupliqué, ex. Defensive Duelist). Désormais une réaction
+     n'est proposée qu'UNE FOIS PAR ROUND : dès qu'un PJ utilise une réaction, un
+     drapeau « combat:round » est posé sur son acteur (synchronisé entre clients),
+     et les attaques suivantes du même round ne reproposent plus. Les réactions à
+     charges épuisées ne sont plus proposées non plus. Fichier :
+     modules/combatreminders.js.
+   - Nouveau — Opt-out des rappels PAR TYPE côté joueur. En plus de « Désactiver
+     TOUS mes rappels de combat », chacun peut maintenant couper séparément : les
+     rappels de réaction, d'action bonus (smite), de maîtrise d'arme, ou
+     d'avantage/désavantage (réglages du compte, n'affectent que son écran).
+     Fichiers : modules/settings.js, modules/combatreminders.js.
+   - À venir (notés depuis la session, pas encore faits) : automatiser l'avantage
+     quand « Innate Sorcery » est activé ; rendre « Slasher » et « Savage
+     Attacker » automatiques.
 
 v7.1.5 | 2026-11-27
    - Évolution — Mise en valeur des descriptions revue. On ne met plus en gras

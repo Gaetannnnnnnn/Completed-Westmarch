@@ -3,7 +3,7 @@
                    Module Foundry VTT — Privé
 ================================================================================
 
-Version : 7.1.6
+Version : 7.2.0
 Auteur  : Soruta (Discord : s0ruta)
 Système : dnd5e sur Foundry VTT v13+ (ciblé v14)
 Accès   : © 2026 Soruta — Tous droits réservés. Usage personnel autorisé.
@@ -217,6 +217,67 @@ Tout diagnostic doit passer par le compte GM en reproduisant l'interaction UI.
 ================================================================================
                    COMPLETED WESTMARCH — MISES À JOUR
 ================================================================================
+
+v7.2.0 | 2026-12-09
+   - Nouveau — Valeur de la fiche (budget de départ). Nouveau réglage
+     "charStartingWealth" (section « Création de personnages », en po,
+     0 = pas de contrôle). Quand un budget est défini, le Casier affiche la
+     valeur de chaque fiche — pièces de la bourse converties en po + prix des
+     objets (armes, équipement, consommables, outils, butin, conteneurs) ×
+     quantité — comparée au budget : pile dedans (vert), en dessous (orange,
+     « il manque … po »), ou dépassé (rouge, point de vigilance). Côté MJ, le
+     bloc apparaît sur chaque demande de création dans l'onglet Validation,
+     avec un dépliant « Détail de la valeur » (bourse, objets, objets les plus
+     chers, objets sans prix non comptés). Côté joueur, une pastille « Valeur »
+     s'affiche dans « Mon casier » (verdict tant que la fiche n'est pas
+     validée, simple info ensuite). Fichiers : modules/charvalidation.js,
+     modules/casier.js, modules/settings.js, modules/i18n-en.js,
+     styles/charvalidation.css.
+   - Nouveau — Plutonium : passer l'équipement de départ des classes (réglage
+     "plutoniumSkipClassEquipment"). Quand une classe propose un équipement de
+     départ via l'assistant Plutonium, le module ferme automatiquement la
+     fenêtre d'équipement (choix « passer ») pour fluidifier la création.
+     Fichiers : modules/plutonium-equip.js (nouveau), index.js.
+
+v7.1.9 | 2026-12-03
+   - Nouveau — Limite du nombre d'apparences par token (réglage
+     "maxTokenAppearances", section « Tokens — apparence & HUD », par défaut 3,
+     0 = illimité). Borne la liste d'apparences (flag acteur "images") éditée dans
+     le Prototype Token : au-delà de la limite, l'import manuel et la capture
+     Tokenizer sont bloqués (notification), les boutons d'ajout se grisent, et le
+     fieldset affiche un compteur « N / max ». N'affecte pas les apparences déjà
+     enregistrées (on peut toujours en supprimer). Fichiers : modules/token.js,
+     modules/settings.js (clé ajoutée à la catégorie « Tokens — apparence & HUD »),
+     modules/i18n-en.js.
+
+v7.1.8 | 2026-11-29
+   - Nouveau — Automatisations de dons (featauto.js, désactivées par défaut,
+     dépendent de midi-qol). Dans « Rappels de combat » :
+       • Sorcellerie innée (Innate Sorcery) : quand l'effet est actif sur un PJ,
+         le module injecte les flags d'avantage midi-qol aux jets d'attaque de
+         SORT (msak/rsak) sur l'effet → avantage automatique tant qu'il dure,
+         retiré à la fin.
+       • Slasher / Entailleur : après un coup infligeant des dégâts TRANCHANTS
+         par un PJ ayant le don, applique −10 ft de vitesse à la cible touchée
+         (une fois par tour, effet appliqué par le MJ), + désavantage à l'attaque
+         sur un critique.
+     Fichiers : modules/featauto.js (nouveau), index.js, modules/settings.js,
+     modules/i18n-en.js.
+   - À TESTER en session avant de s'y fier (automatisations de combat non
+     testables hors jeu). « Savage Attacker » (relancer les dés de dégâts et
+     garder le meilleur) n'est PAS encore fait : il intercepte le jet de dégâts
+     et sera ajouté après un relevé du workflow en jeu.
+
+v7.1.7 | 2026-11-29
+   - Nouveau — Option « Masquer la décomposition des jets au survol » (réglage du
+     compte joueur, désactivé par défaut). midi-qol pose une info-bulle sur le
+     total d'un jet (h4.dice-total) qui liste chaque terme au survol (Force,
+     Maîtrise, bonus d'attaque, épuisement…). Coché, le module retire cet
+     attribut (data-tooltip-html) sur les totaux de jets dans le chat → plus de
+     bulle au survol. N'affecte que l'écran du joueur ; réversible (la bulle
+     revient au rechargement une fois l'option décochée). Fichiers :
+     modules/notooltip.js (nouveau), index.js, modules/settings.js,
+     modules/i18n-en.js.
 
 v7.1.6 | 2026-11-29
    - Correctif — Rappels de réaction (retour de session). Le pop-up « réaction

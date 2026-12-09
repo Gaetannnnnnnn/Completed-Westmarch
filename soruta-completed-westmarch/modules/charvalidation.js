@@ -540,6 +540,128 @@ export async function returnActor(actorId) {
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const gmIds = () => game.users.filter(u => u.isGM).map(u => u.id);
 
+// ============================================================
+// Valeur de la fiche (budget de départ)
+//   « Valeur » = pièces de la bourse (converties en po) + prix des objets
+//   (arme/équipement/consommable/outil/butin/conteneur) × quantité.
+//   Comparée au budget de départ configuré (réglage charStartingWealth, po) :
+//     ok      = pile dans le budget
+//     sous    = en dessous (il manque … po pour l'atteindre)
+//     depasse = au-dessus du budget (point de vigilance pour le MJ)
+//     aucun   = pas de budget défini (ou fiche sans valeur) → simple info
+// ============================================================
+const TYPES_OBJETS = new Set(["weapon", "equipment", "consumable", "tool", "loot", "container", "backpack"]);
+
+// Budget de départ en po (réglage ; 0 = pas de contrôle).
+export const budgetDepart = () => {
+    try { return Math.max(0, Number(game.settings.get(MOD, "charStartingWealth")) || 0); }
+    catch { return 0; }
+};
+
+// po pour 1 unité de la pièce donnée. conversion dnd5e = combien de cette
+// pièce valent 1 po (gp:1, sp:10, cp:100, pp:0.1, ep:2) → po = n / conversion.
+function tauxPo(denom) {
+    const std = { pp: 0.1, gp: 1, ep: 2, sp: 10, cp: 100 };
+    const conv = Number(CONFIG?.DND5E?.currencies?.[denom]?.conversion) || std[denom] || 1;
+    return conv ? 1 / conv : 0;
+}
+const arrondi = (n) => Math.round((Number(n) || 0) * 100) / 100;
+
+export function valeurFiche(actor) {
+    try {
+        const cur = actor?.system?.currency ?? {};
+        let or = 0;
+        for (const k of ["pp", "gp", "ep", "sp", "cp"]) {
+            const n = Number(cur[k]) || 0;
+            if (n) or += n * tauxPo(k);
+        }
+        or = arrondi(or);
+
+        let poObjets = 0, sansPrix = 0;
+        const objets = [];
+        for (const it of (actor?.items ?? [])) {
+            if (!TYPES_OBJETS.has(it.type)) continue;
+            const prix = it.system?.price ?? {};
+            const val = Number(prix.value);
+            const qty = Number(it.system?.quantity ?? 1) || 1;
+            if (!Number.isFinite(val) || val <= 0) { sansPrix++; continue; }
+            const po = arrondi(val * tauxPo(prix.denomination || "gp") * qty);
+            poObjets += po;
+            objets.push({ nom: it.name, po, qty });
+        }
+        poObjets = arrondi(poObjets);
+        objets.sort((a, b) => b.po - a.po);
+
+        const total = arrondi(or + poObjets);
+        const budget = budgetDepart();
+        const ecart = arrondi(budget - total);
+        let etat;
+        if (budget <= 0) etat = "aucun";
+        else if (total > budget) etat = "depasse";
+        else if (total < budget) etat = "sous";
+        else etat = "ok";
+        return { or, poObjets, total, budget, ecart, etat, objets, sansPrix };
+    } catch {
+        return { or: 0, poObjets: 0, total: 0, budget: budgetDepart(), ecart: 0, etat: "aucun", objets: [], sansPrix: 0 };
+    }
+}
+
+const nFr = (x) => Number(x || 0).toLocaleString(game.i18n?.lang || "fr", { maximumFractionDigits: 2 });
+
+const ETATS_VALEUR = {
+    ok:      { icone: "fa-circle-check",         texte: ()  => tl("pile dans le budget de départ") },
+    sous:    { icone: "fa-circle-down",          texte: (v) => tl("il manque {0} po", nFr(v.ecart)) },
+    depasse: { icone: "fa-triangle-exclamation", texte: (v) => tl("dépasse le budget de {0} po", nFr(-v.ecart)) },
+    aucun:   { icone: "fa-coins",                texte: ()  => tl("pas de budget de départ défini") }
+};
+
+const aideValeur = (v) =>
+    tl("Valeur de la fiche : pièces de la bourse converties en po + prix des objets (armes, équipement, consommables, outils…) multiplié par la quantité.")
+    + (v.budget > 0 ? " " + tl("Budget de départ : {0} po.", nFr(v.budget)) : "");
+
+function detailValeurHtml(v) {
+    const lignes = [];
+    lignes.push(`<li><i class="fa-solid fa-sack-dollar"></i> ${tl("Bourse")} : <b>${nFr(v.or)}</b> ${tl("po")}</li>`);
+    lignes.push(`<li><i class="fa-solid fa-boxes-stacked"></i> ${tl("Objets")} : <b>${nFr(v.poObjets)}</b> ${tl("po")}</li>`);
+    if (v.sansPrix) lignes.push(`<li class="scwm-valeur-sansprix"><i class="fa-solid fa-circle-question"></i> ${tl("{0} objet(s) sans prix (non comptés)", v.sansPrix)}</li>`);
+    const top = v.objets.slice(0, 5).map(o => `<li class="scwm-valeur-objet"><span>${esc(o.nom)}${o.qty > 1 ? ` ×${o.qty}` : ""}</span><span>${nFr(o.po)} ${tl("po")}</span></li>`).join("");
+    return `<details class="scwm-valeur-detail">
+        <summary>${tl("Détail de la valeur")}</summary>
+        <ul>${lignes.join("")}</ul>
+        ${top ? `<ul class="scwm-valeur-objets"><li class="scwm-valeur-objets-titre">${tl("Objets les plus chers")}</li>${top}</ul>` : ""}
+    </details>`;
+}
+
+// Bloc complet pour l'onglet Validation du casier MJ.
+export function valeurFicheHtml(actor) {
+    const v = valeurFiche(actor);
+    const e = ETATS_VALEUR[v.etat] ?? ETATS_VALEUR.aucun;
+    return `<div class="scwm-valeur scwm-valeur-${v.etat}" data-tooltip="${esc(aideValeur(v))}">
+        <div class="scwm-valeur-ligne">
+            <i class="fa-solid ${e.icone}"></i>
+            <span class="scwm-valeur-total">${tl("Valeur")} <b>${nFr(v.total)}</b> ${tl("po")}</span>
+            ${v.budget > 0 ? `<span class="scwm-valeur-budget">/ ${nFr(v.budget)} ${tl("po")}</span>` : ""}
+            <span class="scwm-valeur-etat">${e.texte(v)}</span>
+        </div>
+        ${detailValeurHtml(v)}
+    </div>`;
+}
+
+// Pastille compacte + détail pour le casier joueur.
+//   budget=true  → affiche le verdict (ok/sous/dépassé) coloré ;
+//   budget=false → simple valeur neutre.
+// Renvoie { puce:"", detail:"" } quand il n'y a rien à montrer.
+export function valeurFichePuce(actor, { budget = true } = {}) {
+    const v = valeurFiche(actor);
+    if (v.total <= 0 && v.budget <= 0) return { puce: "", detail: "" };
+    const afficheBudget = budget && v.budget > 0;
+    const etat = afficheBudget ? v.etat : "aucun";
+    const e = ETATS_VALEUR[etat] ?? ETATS_VALEUR.aucun;
+    const suffixe = afficheBudget ? ` <small>(${e.texte(v)})</small>` : "";
+    const puce = `<span class="scwm-cvh-puce scwm-valeur-puce scwm-valeur-${etat}" data-tooltip="${esc(aideValeur(v))}"><i class="fa-solid ${e.icone}"></i> ${tl("Valeur")} <b>${nFr(v.total)}</b> ${tl("po")}${afficheBudget ? ` / ${nFr(v.budget)}` : ""}${suffixe}</span>`;
+    return { puce, detail: detailValeurHtml(v) };
+}
+
 // Tous les personnages du joueur courant (créés par le MJ ou via demande).
 export function myCharActors() {
     return actorsForUser(game.user.id);
@@ -683,6 +805,10 @@ export function openPlayerHub() {
             i.ca ? `<span class="scwm-cvh-puce" data-tooltip="${tl("Classe d'armure")}"><i class="fa-solid fa-shield"></i> ${tl("CA")} <b>${i.ca}</b></span>` : "",
             i.po != null ? `<span class="scwm-cvh-puce" data-tooltip="${esc(tl("Fortune totale convertie en pièces d'or{0}", i.poDetail ? ` (${i.poDetail})` : ""))}"><i class="fa-solid fa-coins"></i> <b>${i.po.toLocaleString(game.i18n?.lang || "fr")}</b> ${tl("po")}</span>` : ""
         ].join("");
+        // Valeur de la fiche vs budget de départ : verdict tant que la fiche
+        // n'est pas validée, simple info une fois validée.
+        const vf = valeurFichePuce(a, { budget: a.getFlag(MOD, "validated") !== true });
+        const pucesAll = puces + (vf.puce || "");
         let xp = "";
         if (starXpEnabled()) {
             // Système d'étoiles : l'XP dnd5e ne sert qu'à piloter le bouton de
@@ -715,7 +841,8 @@ export function openPlayerHub() {
                 </div>
                 ${ligne2 ? `<p class="scwm-cvh-sous">${ligne2}</p>` : ""}
                 ${i.histo ? `<p class="scwm-cvh-histo"><i class="fa-solid fa-scroll"></i> ${esc(i.histo)}</p>` : ""}
-                ${puces ? `<div class="scwm-cvh-puces">${puces}</div>` : ""}
+                ${pucesAll ? `<div class="scwm-cvh-puces">${pucesAll}</div>` : ""}
+                ${vf.detail || ""}
                 ${xp}
                 <div class="scwm-cvh-actions">
                     ${bouton("open", a.id, "fa-id-card", tl("Fiche"), "", "scwm-cvh-discret")}

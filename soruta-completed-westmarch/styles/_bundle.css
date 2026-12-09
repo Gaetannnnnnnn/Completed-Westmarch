@@ -3890,6 +3890,50 @@ body.scwm-players-collapsed #players { display: none !important; }
 .scwm-cvh-puce b { font-weight: 700; }
 .scwm-cvh-actions button i { margin-right: 3px; }
 
+/* ===== Valeur de la fiche (budget de départ) ===== */
+.scwm-valeur {
+    --valeur: #8a8f98;
+    margin-top: 8px;
+    padding: 6px 8px;
+    border: 1px solid rgba(0,0,0,.15);
+    border-left: 3px solid var(--valeur);
+    border-radius: 4px;
+    background: rgba(0,0,0,.04);
+    font-size: .9em;
+}
+.scwm-valeur-ok      { --valeur: #5fbf77; }
+.scwm-valeur-sous    { --valeur: #e6a23c; }
+.scwm-valeur-depasse { --valeur: #e0605a; }
+.scwm-valeur-ligne {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.scwm-valeur-ligne > i { color: var(--valeur); }
+.scwm-valeur-total b { font-weight: 700; }
+.scwm-valeur-budget { opacity: .7; }
+.scwm-valeur-etat {
+    margin-left: auto;
+    color: var(--valeur);
+    font-weight: 600;
+}
+.scwm-valeur-detail { margin-top: 4px; }
+.scwm-valeur-detail > summary { cursor: pointer; opacity: .8; font-size: .9em; }
+.scwm-valeur-detail ul { margin: 4px 0 0; padding-left: 18px; list-style: none; }
+.scwm-valeur-detail .scwm-valeur-objets { margin-top: 4px; padding-left: 0; }
+.scwm-valeur-objets-titre { opacity: .6; font-size: .85em; margin-bottom: 2px; }
+.scwm-valeur-objet { display: flex; justify-content: space-between; gap: 8px; }
+.scwm-valeur-sansprix { opacity: .65; }
+
+/* Pastille « Valeur » dans le casier joueur */
+.scwm-cvh-puce.scwm-valeur-puce { --valeur: #8a8f98; }
+.scwm-cvh-puce.scwm-valeur-ok      { --valeur: #5fbf77; }
+.scwm-cvh-puce.scwm-valeur-sous    { --valeur: #e6a23c; }
+.scwm-cvh-puce.scwm-valeur-depasse { --valeur: #e0605a; }
+.scwm-cvh-puce.scwm-valeur-puce i  { color: var(--valeur); }
+.scwm-cvh-puce.scwm-valeur-puce small { opacity: .8; }
+
 /* ===== gmnotes.css ===== */
 /* ============================================================
    gmnotes.css — Onglet « Note GM » (privé, fiche PJ)

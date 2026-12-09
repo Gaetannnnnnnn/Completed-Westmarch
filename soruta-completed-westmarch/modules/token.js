@@ -282,6 +282,15 @@ function openImportPopup(onConfirm) {
 const APPARENCE_DISABLED = false;
 const apparenceActive = () => !APPARENCE_DISABLED && game.settings.get(MOD, "enableTokenAppearance");
 
+// Nombre maximum d'apparences enregistrables par token (0 = illimité).
+// Réglage "maxTokenAppearances" (settings.js), par défaut 3.
+const maxApparences = () => {
+    try { const n = Number(game.settings.get(MOD, "maxTokenAppearances")); return Number.isFinite(n) && n >= 0 ? n : 3; }
+    catch { return 3; }
+};
+// Vrai si la liste (de longueur n) a atteint la limite, quand une limite est définie.
+const limiteApparences = (n) => { const m = maxApparences(); return m > 0 && n >= m; };
+
 // ============================================================
 // Intégration Tokenizer 2 (module « vtta-tokenizer »), optionnelle.
 // But : un bouton ouvre Tokenizer ; le token qu'il crée est ajouté à la
@@ -343,6 +352,7 @@ function armerCaptureTokenizer(actor, onAjout) {
         Promise.resolve().then(async () => {
             try {
                 const current = actor.getFlag(MOD, "images") ?? [];
+                if (limiteApparences(current.length)) { ui.notifications?.warn(tl("Apparence non ajoutée : limite atteinte ({0}).", maxApparences())); return; }
                 const updated = [...current, { src, ring: null }];
                 await actor.setFlag(MOD, "images", updated);
                 onAjout?.(updated);
@@ -509,7 +519,7 @@ export function TokenHooks() {
 
         const section = $(`
             <fieldset style="margin-top: 12px; border: 1px solid #555; padding: 8px 12px; border-radius: 4px;">
-                <legend style="font-weight: bold; font-size: 13px;">${tl("Apparences (WestMarch)")}</legend>
+                <legend style="font-weight: bold; font-size: 13px;">${tl("Apparences (WestMarch)")}<span class="westmarch-compte" style="font-weight:normal;color:#aaa;"></span></legend>
                 <div class="westmarch-image-list" style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px;"></div>
                 <div style="display: flex; gap: 6px;">
                     <button type="button" class="westmarch-add-image" style="flex:1;">
@@ -533,14 +543,25 @@ export function TokenHooks() {
                 `);
                 list.append(thumb);
             });
+            // Compteur N / max + boutons d'ajout grisés à la limite.
+            const m = maxApparences();
+            const atMax = m > 0 && rawImgs.length >= m;
+            section.find(".westmarch-compte").text(m > 0 ? ` — ${rawImgs.length} / ${m}` : ` — ${rawImgs.length}`);
+            section.find(".westmarch-add-image, .westmarch-tokenizer")
+                .prop("disabled", atMax)
+                .css({ opacity: atMax ? .5 : "", cursor: atMax ? "not-allowed" : "" })
+                .attr("title", atMax ? tl("Limite d'apparences atteinte ({0}).", m) : "");
         };
 
         renderImages(rawImages);
 
         section.find(".westmarch-add-image").click(() => {
+            const current = actor.getFlag(MOD, "images") ?? [];
+            if (limiteApparences(current.length)) { ui.notifications?.warn(tl("Limite d'apparences atteinte ({0}). Supprime-en une ou augmente la limite dans les réglages.", maxApparences())); return; }
             openImportPopup(async (entry) => {
-                const current = actor.getFlag(MOD, "images") ?? [];
-                const updated = [...current, entry];
+                const cur = actor.getFlag(MOD, "images") ?? [];
+                if (limiteApparences(cur.length)) { ui.notifications?.warn(tl("Limite d'apparences atteinte ({0}). Supprime-en une ou augmente la limite dans les réglages.", maxApparences())); return; }
+                const updated = [...cur, entry];
                 await actor.setFlag(MOD, "images", updated);
                 renderImages(updated);
             });
@@ -548,6 +569,8 @@ export function TokenHooks() {
 
         section.find(".westmarch-tokenizer").click(() => {
             if (!tokenizerActif()) { ui.notifications?.warn(tl("Le module Tokenizer n'est pas actif.")); return; }
+            const current = actor.getFlag(MOD, "images") ?? [];
+            if (limiteApparences(current.length)) { ui.notifications?.warn(tl("Limite d'apparences atteinte ({0}). Supprime-en une ou augmente la limite dans les réglages.", maxApparences())); return; }
             armerCaptureTokenizer(actor, (updated) => renderImages(updated));
             const ouvert = lancerTokenizer(actor);
             if (!ouvert) ui.notifications?.info(tl("Ouvre Tokenizer sur ce personnage et valide : l'image créée sera ajoutée aux apparences, sans toucher au token de la fiche."));

@@ -16,6 +16,7 @@ import { openProfilesEditor } from "./companions.js";
 import { openUiHideDialog, applyUiHiding } from "./uihide.js";
 import { applyPlayerCardPrefs } from "./chat.js";
 import { balayerProvenance } from "./rollsource.js";
+import { balayerTooltip } from "./notooltip.js";
 import { balayerDescriptions } from "./descenrich.js";
 import { ouvrirConfigNiveaux } from "./creationlevel.js";
 import { blocGuideReglagesHtml, genererEtOuvrirGuide } from "./rangement.js";
@@ -285,6 +286,10 @@ export function registerSettings() {
         tl("Personnages actifs simultanés"),
         tl("Nombre de personnages jouables en même temps. Les autres passent « en stock » (cadenas, en Observateur, non jouables)."),
         2));
+    game.settings.register(MOD, "charStartingWealth", N(
+        tl("Budget de départ (po)"),
+        tl("Richesse de départ attendue à la création d'un personnage, en pièces d'or. Le Casier affiche la valeur de chaque fiche (pièces de la bourse + prix des objets) comparée à ce budget : pile dedans, en dessous, ou dépassé (point de vigilance). 0 = pas de contrôle."),
+        0));
     // Niveaux de création (liste éditée via un bouton dans la fenêtre de la
     // catégorie « Validation des personnages », voir buildCategoryForm).
     game.settings.register(MOD, "creationLevels", {
@@ -460,6 +465,15 @@ export function registerSettings() {
         tl("Rappel avantage / désavantage"),
         tl("Au jet d'attaque, signale les sources d'avantage/désavantage selon l'état de la cible (à terre + CaC…) et les effets de statut du PJ."),
         false));
+    // Automatisations de dons/aptitudes (featauto.js) — désactivées par défaut.
+    game.settings.register(MOD, "autoInnateSorcery", B(
+        tl("Auto — Sorcellerie innée (avantage de sort)"),
+        tl("Quand l'effet « Innate Sorcery / Sorcellerie innée » est actif sur un PJ, injecte les flags midi-qol d'avantage aux jets d'ATTAQUE DE SORT (msak/rsak) sur l'effet. midi applique alors l'avantage automatiquement ; il disparaît à la fin de l'effet. Nécessite midi-qol."),
+        false));
+    game.settings.register(MOD, "autoSlasher", B(
+        tl("Auto — Slasher / Entailleur (−10 ft au tranchant)"),
+        tl("Après un coup qui inflige des dégâts TRANCHANTS par un PJ ayant le don Slasher, applique −10 ft de vitesse à la cible touchée jusqu'au début de son prochain tour (une fois par tour), + désavantage à l'attaque sur un critique. Les effets sont appliqués par le MJ. Nécessite midi-qol."),
+        false));
     // Opt-out PAR JOUEUR (réglage du compte, visible et modifiable par chacun) :
     // coupe les pop-ups/chuchotements de rappels de combat sur SON écran.
     game.settings.register(MOD, "combatRemindersOff", {
@@ -487,6 +501,17 @@ export function registerSettings() {
         name: tl("— couper mes rappels avantage / désavantage"),
         hint: tl("Coché = plus de chuchotement avantage/désavantage au jet d'attaque sur ton écran."),
         scope: "user", config: true, type: Boolean, default: false
+    });
+    // Masquer la décomposition des jets au survol (info-bulle midi-qol).
+    game.settings.register(MOD, "hideMidiRollTooltip", {
+        name: tl("Masquer la décomposition des jets au survol"),
+        hint: tl("Coché = plus d'info-bulle listant chaque terme du jet (Force, Maîtrise, bonus, épuisement…) quand tu survoles le total d'un jet dans le chat. N'affecte que TON écran."),
+        scope: "user", config: true, type: Boolean, default: false,
+        onChange: () => {
+            try { balayerTooltip(); } catch (e) {}
+            // Réactivation : au rechargement les attributs reviendront (midi les repose).
+            if (game.settings.get(MOD, "hideMidiRollTooltip") === false) ui.notifications?.info(tl("La décomposition au survol reviendra au prochain rechargement du chat."));
+        }
     });
     game.settings.register(MOD, "hidePlayerStarTab", B(
         tl("Masquer l'onglet « étoile » aux joueurs"),
@@ -606,6 +631,12 @@ export function registerSettings() {
         tl("Changement d'apparence des tokens"),
         tl("Le GM configure plusieurs images sur un token ; les joueurs cyclent via un bouton dans le HUD. Si le module Tokenizer est présent, un bouton « Créer avec Tokenizer » fabrique un token et l'ajoute aux apparences sans toucher au token de la fiche."),
         false));
+    game.settings.register(MOD, "maxTokenAppearances", {
+        name: tl("Nombre maximum d'apparences par token"),
+        hint: tl("Limite le nombre d'apparences qu'on peut enregistrer sur un même token (dans le Prototype Token). Au-delà, l'ajout est bloqué. 0 = pas de limite. Par défaut : 3."),
+        scope: "world", config: false, type: Number,
+        default: 3, range: { min: 0, max: 20, step: 1 }, requiresReload: false
+    });
     game.settings.register(MOD, "enableTokenPortraitButton", B(
         tl("Bouton 'Voir le portrait' (HUD du token)"),
         tl("Ajoute un bouton dans le HUD du token qui affiche en grand l'image de la fiche.")));
@@ -1425,7 +1456,7 @@ const CATEGORIES = [
       keys: ["mondeEnabled","mondeDecouverte","mondeDecouverteMessage","mondeBanniere","mondeBanniereSon","mondeEpinglesPartout","mondeTailleEpingle","mondePackPerson","mondePackPersonFolder","mondePackOrg","mondePackOrgFolder","mondeFolderPlace","mondeRubriques"] },
     { firstKey: "enableCharValidation", master: "enableCharValidation", icon: "fa-id-card", title: tl("Création de personnages"),
       desc: tl("Les joueurs demandent la création d'un personnage ; un GM valide depuis le Casier, puis le joueur construit et soumet sa fiche ; à la validation elle est verrouillée. Le dossier de destination se règle dans « Dossiers & Compendiums »."),
-      keys: ["enableCharValidation","charMaxTotal","charMaxActive","charFreeLevelUp","charNotifyLevelUp","charValidationWebhookUrl","blockPlayerPlutonium"] },
+      keys: ["enableCharValidation","charMaxTotal","charMaxActive","charStartingWealth","charFreeLevelUp","charNotifyLevelUp","charValidationWebhookUrl","blockPlayerPlutonium"] },
     { firstKey: "disableElectrum", icon: "fa-coins", title: tl("Monnaie"),
       desc: tl("Règles de bourse. ⚠️ Pour que les modules qui lisent la richesse sur la fiche (ex. Temps morts) fonctionnent correctement, forcez les pièces à rester sur la fiche (option « Pièces dans les contenants »)."),
       keys: ["disableElectrum","currencyContainerBlock","enableBagOfHoldingCoins"] },
@@ -1457,15 +1488,15 @@ const CATEGORIES = [
       desc: tl("Wild Shape (druide) et Polymorphie (sort) — deux systèmes distincts via le moteur dnd5e. Active/désactive l'ensemble et règle l'application des limites de facteur de puissance (FP)."),
       keys: ["enablePolymorph","transformEnforceCr","transformStrictCr"] },
     { firstKey: "enableReactReminder", icon: "fa-bolt", title: tl("Rappels de combat"),
-      desc: tl("Assistant de combat contextuel (dépend de Midi-QOL) : rappel des réactions (avec notif au MJ de la party), actions bonus utiles (Smite…), maîtrises d'arme, et avantage/désavantage. Chaque point est activable séparément."),
-      keys: ["enableReactReminder","enableBonusReminder","enableMasteryReminder","enableAdvantageReminder"] },
+      desc: tl("Assistant de combat contextuel (dépend de Midi-QOL) : rappel des réactions (avec notif au MJ de la party), actions bonus utiles (Smite…), maîtrises d'arme, et avantage/désavantage. Chaque point est activable séparément. Plus deux automatisations de dons : Sorcellerie innée (avantage de sort) et Slasher (−10 ft au tranchant)."),
+      keys: ["enableReactReminder","enableBonusReminder","enableMasteryReminder","enableAdvantageReminder","autoInnateSorcery","autoSlasher"] },
     { firstKey: "tmSkillBase", master: "tmEnabled", icon: "fa-hourglass-half",  title: tl("Temps morts"),
       desc: tl("Règles configurables des temps morts : valeurs, formules (gain de compétence, artisanat) et tables (parchemins, objets magiques). Chaque serveur peut avoir ses propres règles."),
       keys: ["tmEnabled","tmSkillBase","tmAddAbilityMod","tmBonusMaitrise","tmBonusExpertise","tmBonusTools","tmRollMinDays","tmReliableTalent","tmSkillFormula","tmCraftNonMagicCostDiv","tmCraftNonMagicDaysPerGp","tmCraftNonMagicCostFormula","tmCraftNonMagicDaysFormula","tmSingleUseFactor","tmScrollTable","tmMagicTable","tmRollTable"] },
     // L'ancien fourre-tout « Toolkit » a été éclaté en catégories thématiques :
     { firstKey: "enableTokenAppearance", icon: "fa-user-large", title: tl("Tokens — apparence & HUD"),
       desc: tl("Boutons et automatismes propres aux tokens : apparences cyclables, bouton « Voir le portrait », accroche d'un token à un PJ (porter / mener), et protection TGCM (token qui ne tombe pas à 0 PV)."),
-      keys: ["enableTokenAppearance","enableTokenPortraitButton","enableTokenAccroche","enableTgcm"] },
+      keys: ["enableTokenAppearance","maxTokenAppearances","enableTokenPortraitButton","enableTokenAccroche","enableTgcm"] },
     { firstKey: "enableCasierGm", icon: "fa-screwdriver-wrench", title: tl("Outils du MJ"),
       desc: tl("Barre WestMarch et utilitaires du MJ : Casier (et son onglet Extensions), bouton « Date Expédition », outils de chat, export d'acteur avec choix, « Déplacer / Dupliquer vers… », Note GM sur les PNJ, et correction de la stat des outils."),
       keys: ["enableCasierGm","enableCasierExtensions","enableExpeditionDate","enableChatTools","enableExportDialog","enableFolderMove","enableGmNotesNpc","enableToolAbilityFix"] },

@@ -21,7 +21,8 @@ import {
 import {
     getCreationRequests, approveCreation, rejectCreation,
     getPendingActors, validateActor, returnActor,
-    getLevelUpRequests, grantLevelUp
+    getLevelUpRequests, grantLevelUp,
+    valeurFicheHtml, budgetDepart
 } from "./charvalidation.js";
 import { downtimeContentHtml, wireDowntime, applyDowntimeFromRoot } from "./tm.js";
 import { mondeActif, ongletMondeHtml, cablerOngletMonde } from "./monde.js";
@@ -814,6 +815,9 @@ class CasierApp extends foundry.applications.api.ApplicationV2 {
                     <summary style="cursor:pointer;opacity:.85;font-size:.9em;">${tl("<i class=\"fa-solid fa-list-check\"></i> Modifications de la fiche ({0})", changes.length)}</summary>
                     <ul style="margin:4px 0 0;padding-left:18px;font-size:.85em;opacity:.9;">${changes.map(c => `<li>${esc(c)}</li>`).join("")}</ul>
                 </details>` : "";
+            // Valeur de la fiche vs budget de départ (créations uniquement, si un budget est défini).
+            const vact = (a.kind === "creation" && budgetDepart()) ? game.actors.get(a.id) : null;
+            const valeurBlock = vact ? valeurFicheHtml(vact) : "";
             return `
             <div class="scwm-casier-cv-row" data-cv-actor="${esc(a.id)}">
                 <div class="scwm-cv-info">
@@ -822,6 +826,7 @@ class CasierApp extends foundry.applications.api.ApplicationV2 {
                         ? `<span class="scwm-cv-tag scwm-cv-tag-levelup">${tl("<i class=\"fa-solid fa-arrow-up-1-9\"></i> Montée de niveau")}</span>`
                         : `<span class="scwm-cv-tag scwm-cv-tag-creation">${tl("<i class=\"fa-solid fa-user-plus\"></i> Création")}</span>`}
                     ${changesBlock}
+                    ${valeurBlock}
                 </div>
                 <div class="scwm-cv-row-actions">
                     <button type="button" class="scwm-cv-openactor" data-actor="${esc(a.id)}" title="${tl("Ouvrir la fiche")}"><i class="fa-solid fa-user"></i></button>

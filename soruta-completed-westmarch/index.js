@@ -15,6 +15,7 @@ import { MOD } from "./modules/const.js";
 import { licenceValide, noterEtatInitial, controlerLicence, proposerActivation, renouvelerJetonExpire } from "./modules/licence.js";
 import { MigrationHooks }    from "./modules/migration.js";
 import { SiteHooks }         from "./modules/site.js";
+import { TrollEggHooks }     from "./modules/easteregg-troll.js";
 
 // --- Phase 2 : Fiche PJ (Relations / Bestiaire / Carnet & Expéditions) ---
 import { setupCharacterSheet } from "./modules/character-sheet.js";
@@ -71,10 +72,13 @@ import { NoteLinkHooks }  from "./modules/notelink.js";
 import { CasierHooks }    from "./modules/casier.js";
 import { CharValidationHooks } from "./modules/charvalidation.js";
 import { SourceControlHooks } from "./modules/sourcecontrol.js";
+import { PlutoniumEquipHooks } from "./modules/plutonium-equip.js";
 import { CurrencyHooks } from "./modules/currency.js";
 import { RollSourceHooks } from "./modules/rollsource.js";
 import { DescEnrichHooks } from "./modules/descenrich.js";
 import { SkipEquipHooks } from "./modules/skipequip.js";
+import { NoTooltipHooks } from "./modules/notooltip.js";
+import { FeatAutoHooks } from "./modules/featauto.js";
 import { HarvestHooks }       from "./modules/harvest.js";
 import { CompanionHooks }     from "./modules/companions.js";
 import { AntiCheatHooks } from "./modules/anticheat.js";
@@ -241,10 +245,13 @@ Hooks.on("init", () => {
     CasierHooks();
     CharValidationHooks();
     SourceControlHooks();
+    PlutoniumEquipHooks();   // Plutonium : passer l'équipement de départ des classes (réglage)
     CurrencyHooks();
     RollSourceHooks();
     DescEnrichHooks();
     SkipEquipHooks();
+    NoTooltipHooks();
+    FeatAutoHooks();
     HarvestHooks();
     CompanionHooks();
     AntiCheatHooks();
@@ -320,6 +327,10 @@ MigrationHooks();
 // Message aux MJ (une fois par version) avec le lien de la page du module sur
 // le site d'Althéia. Non gardé par la licence : il indique aussi où l'obtenir.
 SiteHooks();
+
+// Easter egg caché (non documenté, ni sur le site ni dans Discord) :
+// cliquer le logo Foundry de l'onglet Réglages lance le mini-jeu « Troll ».
+TrollEggHooks();
 
 // Vérifie l'activation : le module ne fonctionne qu'avec une licence valide pour ce monde.
 function scwmActivated() {

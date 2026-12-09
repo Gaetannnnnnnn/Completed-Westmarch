@@ -3,7 +3,7 @@
                    Module Foundry VTT — Privé
 ================================================================================
 
-Version : 7.2.2
+Version : 7.2.3
 Auteur  : Soruta (Discord : s0ruta)
 Système : dnd5e sur Foundry VTT v13+ (ciblé v14)
 Accès   : © 2026 Soruta — Tous droits réservés. Usage personnel autorisé.
@@ -217,6 +217,15 @@ Tout diagnostic doit passer par le compte GM en reproduisant l'interaction UI.
 ================================================================================
                    COMPLETED WESTMARCH — MISES À JOUR
 ================================================================================
+
+v7.2.3 | 2026-12-09
+   - Correctif — retrait d'ownership d'un PJ. Quand le MJ retire la permission
+     d'un joueur sur un personnage (→ « Aucun »), le perso quitte désormais son
+     casier (« Mon personnage ») au lieu d'y rester via le rattachement interne
+     (createdFor), ce qui évitait aussi que le bouton « Activer » lui redonne la
+     permission Propriétaire. Le rattachement n'est pris en compte que si le
+     joueur a encore au moins la permission Observateur. Fichier :
+     modules/charvalidation.js.
 
 v7.2.2 | 2026-12-09
    - Suppression de perso (MJ) : après la suppression, un rappel invite à

@@ -134,11 +134,17 @@ function canLevelUp(actor) {
 // Personnages d'un utilisateur : ceux du circuit de validation (createdFor) ET
 // ceux qu'il possède directement (Propriétaire), par ex. créés à la main par le
 // MJ. Les persos en stock (Observateur) restent inclus via createdFor.
+// IMPORTANT : le rattachement createdFor ne compte QUE si le joueur a encore au
+// moins la permission Observateur. Si le MJ retire l'ownership (→ Aucun), le
+// perso quitte le casier du joueur et n'est plus réactivable (sinon le bouton
+// « Activer » lui redonnerait la permission Propriétaire).
 function actorsForUser(userId) {
     const L = CONST.DOCUMENT_OWNERSHIP_LEVELS;
+    const niveau = (a) => a.ownership?.[userId] ?? a.ownership?.default ?? L.NONE;
     return (game.actors ?? []).filter(a =>
         a.type === "character" && !estHorsPrincipale(a) &&
-        (a.getFlag(MOD, "createdFor") === userId || a.ownership?.[userId] === L.OWNER));
+        ((a.getFlag(MOD, "createdFor") === userId && niveau(a) >= L.OBSERVER)
+            || a.ownership?.[userId] === L.OWNER));
 }
 function activeCountForUser(userId) {
     return actorsForUser(userId).filter(a => !isStock(a)).length;

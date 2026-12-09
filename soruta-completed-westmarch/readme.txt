@@ -3,7 +3,7 @@
                    Module Foundry VTT — Privé
 ================================================================================
 
-Version : 7.2.3
+Version : 7.2.4
 Auteur  : Soruta (Discord : s0ruta)
 Système : dnd5e sur Foundry VTT v13+ (ciblé v14)
 Accès   : © 2026 Soruta — Tous droits réservés. Usage personnel autorisé.
@@ -217,6 +217,14 @@ Tout diagnostic doit passer par le compte GM en reproduisant l'interaction UI.
 ================================================================================
                    COMPLETED WESTMARCH — MISES À JOUR
 ================================================================================
+
+v7.2.4 | 2026-12-09
+   - Valeur de la fiche : le bloc est désormais TOUJOURS affiché sur les
+     demandes de création dans l'onglet Validation (valeur = bourse + objets),
+     même sans budget de départ défini. Le verdict (dans le budget / il manque /
+     dépassé) ne s'ajoute que si un budget « charStartingWealth » est renseigné.
+     Avant, le bloc ne s'affichait pas tant qu'aucun budget n'était défini.
+     Fichier : modules/casier.js.
 
 v7.2.3 | 2026-12-09
    - Correctif — retrait d'ownership d'un PJ. Quand le MJ retire la permission

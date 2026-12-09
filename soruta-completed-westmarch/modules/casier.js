@@ -817,8 +817,9 @@ class CasierApp extends foundry.applications.api.ApplicationV2 {
                     <summary style="cursor:pointer;opacity:.85;font-size:.9em;">${tl("<i class=\"fa-solid fa-list-check\"></i> Modifications de la fiche ({0})", changes.length)}</summary>
                     <ul style="margin:4px 0 0;padding-left:18px;font-size:.85em;opacity:.9;">${changes.map(c => `<li>${esc(c)}</li>`).join("")}</ul>
                 </details>` : "";
-            // Valeur de la fiche vs budget de départ (créations uniquement, si un budget est défini).
-            const vact = (a.kind === "creation" && budgetDepart()) ? game.actors.get(a.id) : null;
+            // Valeur de la fiche (créations) : toujours affichée ; le verdict vs
+            // budget de départ n'apparaît en plus que si un budget est défini.
+            const vact = (a.kind === "creation") ? game.actors.get(a.id) : null;
             const valeurBlock = vact ? valeurFicheHtml(vact) : "";
             return `
             <div class="scwm-casier-cv-row" data-cv-actor="${esc(a.id)}">

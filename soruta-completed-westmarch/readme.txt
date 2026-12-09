@@ -3,7 +3,7 @@
                    Module Foundry VTT — Privé
 ================================================================================
 
-Version : 7.2.1
+Version : 7.2.2
 Auteur  : Soruta (Discord : s0ruta)
 Système : dnd5e sur Foundry VTT v13+ (ciblé v14)
 Accès   : © 2026 Soruta — Tous droits réservés. Usage personnel autorisé.
@@ -217,6 +217,13 @@ Tout diagnostic doit passer par le compte GM en reproduisant l'interaction UI.
 ================================================================================
                    COMPLETED WESTMARCH — MISES À JOUR
 ================================================================================
+
+v7.2.2 | 2026-12-09
+   - Suppression de perso (MJ) : après la suppression, un rappel invite à
+     supprimer aussi les fichiers du personnage sur le serveur (Foundry ne les
+     efface pas). Notification persistante + message chuchoté au MJ listant les
+     fichiers uploadés repérés (portrait, token, apparences WestMarch) à
+     retirer du dossier Data/ du serveur. Fichier : modules/charvalidation.js.
 
 v7.2.1 | 2026-12-09
    - Nouveau — Demande de suppression de personnage (joueur → MJ). Dans

@@ -435,17 +435,48 @@ export function getDeletionRequests() {
             };
         });
 }
+// Fichiers probablement UPLOADÉS sur le serveur pour ce perso (portrait, token,
+// apparences WestMarch). Foundry ne les efface PAS en supprimant l'acteur : on
+// les liste pour que le MJ pense à les retirer du dossier Data/ du serveur.
+function fichiersUploadesPerso(actor) {
+    const out = new Set();
+    const estUpload = (p) => {
+        if (!p || typeof p !== "string") return false;
+        if (/^(https?:|data:|icons\/|systems\/|modules\/|ui\/)/i.test(p)) return false; // externe / assets du cœur
+        return /\.(webp|png|jpe?g|gif|svg|webm|mp4|avif|ogg|wav)$/i.test(p);
+    };
+    const add = (p) => { if (estUpload(p)) out.add(p); };
+    add(actor.img);
+    add(actor.prototypeToken?.texture?.src);
+    const imgs = actor.getFlag(MOD, "images");   // apparences (token.js)
+    if (Array.isArray(imgs)) for (const it of imgs) add(typeof it === "string" ? it : it?.src);
+    return [...out];
+}
+
 export async function approveDeletion(actorId) {
     if (!game.user.isGM) return;
     const actor = game.actors.get(actorId);
     if (!actor) return;
     const uid = actor.getFlag(MOD, "createdFor");
     const name = actor.name;
+    // Repérer les fichiers AVANT la suppression (après, l'acteur n'existe plus).
+    const fichiers = fichiersUploadesPerso(actor);
     try { await actor.delete(); }
     catch (e) { journal.avert(tl("[{0}] Suppression de « {1} » :", MOD, name), e); ui.notifications?.error(tl("Échec de la suppression de {0}.", name)); return; }
     if (uid) ChatMessage.create({ whisper: [uid], speaker: { alias: tl("Validation") }, content: tl("🗑️ Votre personnage <strong>{0}</strong> a été supprimé par le MJ, comme demandé.", esc(name)) });
     notifierDiscord(tl("🗑️ **{0}** a été supprimé (demande de suppression du joueur acceptée).", md(name)));
     ui.notifications?.info(tl("{0} supprimé.", name));
+    // Rappel MJ : penser à supprimer aussi les fichiers du serveur (Foundry ne
+    // les efface pas). Message persistant (chuchoté au MJ) listant les fichiers.
+    const liste = fichiers.length
+        ? `<ul style="margin:4px 0 0;padding-left:18px;">${fichiers.map(f => `<li><code>${esc(f)}</code></li>`).join("")}</ul>`
+        : `<p style="opacity:.85;margin:4px 0 0;"><em>${tl("Aucun fichier uploadé repéré automatiquement — vérifiez quand même le dossier du personnage sur le serveur.")}</em></p>`;
+    ChatMessage.create({
+        whisper: [game.user.id],
+        speaker: { alias: tl("Validation") },
+        content: `${tl("🧹 <strong>{0}</strong> supprimé — pensez à supprimer aussi ses fichiers sur le serveur Linux (Foundry ne les efface pas) :", esc(name))}${liste}`
+    });
+    ui.notifications?.warn(tl("Pensez à supprimer aussi les fichiers de {0} sur le serveur Linux.", name), { permanent: true });
 }
 export async function rejectDeletion(actorId) {
     if (!game.user.isGM) return;

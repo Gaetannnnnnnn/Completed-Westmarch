@@ -22,7 +22,8 @@ import {
     getCreationRequests, approveCreation, rejectCreation,
     getPendingActors, validateActor, returnActor,
     getLevelUpRequests, grantLevelUp,
-    valeurFicheHtml, budgetDepart
+    valeurFicheHtml, budgetDepart,
+    getDeletionRequests, approveDeletion, rejectDeletion
 } from "./charvalidation.js";
 import { downtimeContentHtml, wireDowntime, applyDowntimeFromRoot } from "./tm.js";
 import { mondeActif, ongletMondeHtml, cablerOngletMonde } from "./monde.js";
@@ -658,7 +659,7 @@ class CasierApp extends foundry.applications.api.ApplicationV2 {
         const drafts = myDrafts();
 
         const cvEnabled = game.settings.get(MOD, "enableCharValidation");
-        const cvCount = cvEnabled ? (getCreationRequests().length + getPendingActors().length) : 0;
+        const cvCount = cvEnabled ? (getCreationRequests().length + getPendingActors().length + getDeletionRequests().length) : 0;
         const tmEnabled = game.settings.get(MOD, "tmEnabled");
         const tmDeclared = tmEnabled
             ? (game.actors?.filter(a => a.type === "character" && a.hasPlayerOwner && a.getFlag(MOD, "tm")?.declared).length ?? 0)
@@ -794,6 +795,7 @@ class CasierApp extends foundry.applications.api.ApplicationV2 {
     #validationDetail() {
         const reqs = getCreationRequests();
         const pend = getPendingActors();
+        const dels = getDeletionRequests();
 
         const reqRows = reqs.length ? reqs.map(r => `
             <div class="scwm-casier-cv-row" data-cv-user="${esc(r.userId)}">
@@ -835,6 +837,19 @@ class CasierApp extends foundry.applications.api.ApplicationV2 {
                 </div>
             </div>`; }).join("") : `<div class="scwm-casier-empty">${tl("Aucune fiche à valider.")}</div>`;
 
+        const delRows = dels.length ? dels.map(d => `
+            <div class="scwm-casier-cv-row" data-cv-del="${esc(d.id)}">
+                <div class="scwm-cv-info">
+                    <strong>${esc(d.name)}</strong> — <em>${esc(d.ownerName)}</em>
+                    <span class="scwm-cv-tag scwm-cv-tag-suppr">${tl("<i class=\"fa-solid fa-trash\"></i> Suppression demandée")}</span>
+                </div>
+                <div class="scwm-cv-row-actions">
+                    <button type="button" class="scwm-cv-openactor" data-actor="${esc(d.id)}" title="${tl("Ouvrir la fiche")}"><i class="fa-solid fa-user"></i></button>
+                    <button type="button" class="scwm-cv-delapprove" data-actor="${esc(d.id)}">${tl("<i class=\"fa-solid fa-trash\"></i> Supprimer")}</button>
+                    <button type="button" class="scwm-cv-delreject" data-actor="${esc(d.id)}">${tl("<i class=\"fa-solid fa-xmark\"></i> Refuser")}</button>
+                </div>
+            </div>`).join("") : `<div class="scwm-casier-empty">${tl("Aucune demande de suppression.")}</div>`;
+
         return `
             <div class="scwm-casier-detail scwm-casier-validation">
                 <h2>${tl("<i class=\"fa-solid fa-id-card\"></i> Validation des personnages")}</h2>
@@ -845,6 +860,10 @@ class CasierApp extends foundry.applications.api.ApplicationV2 {
                 <div class="scwm-casier-cv-section">
                     <h3>${tl("Fiches à valider")}</h3>
                     ${pendRows}
+                </div>
+                <div class="scwm-casier-cv-section">
+                    <h3>${tl("Demandes de suppression")}</h3>
+                    ${delRows}
                 </div>
             </div>`;
     }
@@ -1563,6 +1582,17 @@ class CasierApp extends foundry.applications.api.ApplicationV2 {
         root.querySelectorAll(".scwm-cv-reject").forEach(b => b.addEventListener("click", async () => { await rejectCreation(b.dataset.user); this.render(); refreshCasierBadge(); }));
         root.querySelectorAll(".scwm-cv-validate").forEach(b => b.addEventListener("click", async () => { await validateActor(b.dataset.actor); this.render(); refreshCasierBadge(); }));
         root.querySelectorAll(".scwm-cv-return").forEach(b => b.addEventListener("click", async () => { await returnActor(b.dataset.actor); this.render(); refreshCasierBadge(); }));
+        root.querySelectorAll(".scwm-cv-delapprove").forEach(b => b.addEventListener("click", async () => {
+            const ac = game.actors.get(b.dataset.actor);
+            const ok = await Dialog.confirm({
+                title: tl("Supprimer le personnage"),
+                content: `<p>${tl("Supprimer <strong>définitivement</strong> <strong>{0}</strong> ? Cette action est irréversible.", esc(ac?.name ?? ""))}</p>`,
+                defaultYes: false
+            });
+            if (!ok) return;
+            await approveDeletion(b.dataset.actor); this.render(); refreshCasierBadge();
+        }));
+        root.querySelectorAll(".scwm-cv-delreject").forEach(b => b.addEventListener("click", async () => { await rejectDeletion(b.dataset.actor); this.render(); refreshCasierBadge(); }));
         root.querySelectorAll(".scwm-cv-grantlvl").forEach(b => b.addEventListener("click", async () => { await grantLevelUp(b.dataset.actor); this.render(); refreshCasierBadge(); }));
         root.querySelectorAll(".scwm-cv-openactor").forEach(b => b.addEventListener("click", () => game.actors.get(b.dataset.actor)?.sheet.render(true)));
 

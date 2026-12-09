@@ -3,7 +3,7 @@
                    Module Foundry VTT — Privé
 ================================================================================
 
-Version : 7.2.0
+Version : 7.2.1
 Auteur  : Soruta (Discord : s0ruta)
 Système : dnd5e sur Foundry VTT v13+ (ciblé v14)
 Accès   : © 2026 Soruta — Tous droits réservés. Usage personnel autorisé.
@@ -218,6 +218,20 @@ Tout diagnostic doit passer par le compte GM en reproduisant l'interaction UI.
                    COMPLETED WESTMARCH — MISES À JOUR
 ================================================================================
 
+v7.2.1 | 2026-12-09
+   - Nouveau — Demande de suppression de personnage (joueur → MJ). Dans
+     « Mon casier », chaque personnage a un bouton « Demander la suppression »
+     (avec confirmation). La demande n'efface rien tout de suite : elle est
+     signalée au MJ (chuchotée + webhook Discord), un badge « Suppression
+     demandée » apparaît sur la carte, et le joueur peut encore annuler sa
+     demande. Côté MJ, l'onglet Validation du Casier liste les demandes de
+     suppression : « Supprimer » (suppression définitive, avec confirmation)
+     ou « Refuser ». Le compteur de l'onglet Validation inclut ces demandes.
+     Fichiers : modules/charvalidation.js, modules/casier.js,
+     modules/i18n-en.js, styles/charvalidation.css.
+   - Ajusté — Valeur de la fiche : affichage réduit à la ligne de synthèse
+     (valeur / budget + verdict), le dépliant détaillé est retiré.
+
 v7.2.0 | 2026-12-09
    - Nouveau — Valeur de la fiche (budget de départ). Nouveau réglage
      "charStartingWealth" (section « Création de personnages », en po,
@@ -233,6 +247,7 @@ v7.2.0 | 2026-12-09
      validée, simple info ensuite). Fichiers : modules/charvalidation.js,
      modules/casier.js, modules/settings.js, modules/i18n-en.js,
      styles/charvalidation.css.
+     (Depuis la 7.2.1 : ligne de synthèse seule, sans le dépliant détaillé.)
    - Nouveau — Plutonium : passer l'équipement de départ des classes (réglage
      "plutoniumSkipClassEquipment"). Quand une classe propose un équipement de
      départ via l'assistant Plutonium, le module ferme automatiquement la

@@ -288,3 +288,16 @@
 .scwm-cvh-puce.scwm-valeur-depasse { --valeur: #e0605a; }
 .scwm-cvh-puce.scwm-valeur-puce i  { color: var(--valeur); }
 .scwm-cvh-puce.scwm-valeur-puce small { opacity: .8; }
+
+/* ===== Demande de suppression de personnage ===== */
+/* Tag MJ (onglet Validation) */
+.scwm-cv-tag-suppr { color: #ffc9c4; background: rgba(224,96,90,0.22); border-color: rgba(224,96,90,0.6); }
+/* Bouton « Supprimer » côté MJ : action destructrice */
+.scwm-cv-delapprove { color: #ffd7d3; border-color: rgba(224,96,90,0.6); background: rgba(224,96,90,0.16); }
+.scwm-cv-delapprove:hover { background: rgba(224,96,90,0.32); }
+/* Bouton discret « Demander la suppression » côté joueur */
+.scwm-cv-act.scwm-cvh-danger { color: #e68b86; }
+.scwm-cv-act.scwm-cvh-danger:hover { color: #fff; background: rgba(224,96,90,0.3); border-color: rgba(224,96,90,0.6); }
+/* Badge « Suppression demandée » dans la tête de carte joueur */
+.scwm-cvh-statut.scwm-cvh-statut-suppr { color: #ffc9c4; background: rgba(224,96,90,0.18); }
+.scwm-cvh-statut.scwm-cvh-statut-suppr i { color: #e0605a; }

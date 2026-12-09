@@ -1,37 +1,46 @@
 // ============================================================
 // easteregg-troll.js — Easter egg CACHÉ : « Le Troll Souffleur »
-// Déclenché par un clic sur le logo Foundry de l'onglet Réglages.
+// Déclenché par un clic sur le LOGO DU SYSTÈME DE JEU (le logo D&D de la
+// section « Système de jeu », onglet Réglages) — et uniquement sur lui.
 // Volontairement non documenté (ni site, ni messages Discord).
 // © 2026 Soruta.
 // ============================================================
 
 export function TrollEggHooks() {
-  // Un clic sur le logo Foundry, dans la zone des Réglages, lance le mini-jeu.
+  // Un clic sur le logo du système de jeu (D&D) lance le mini-jeu.
   document.addEventListener("click", _trollEggOnClick, true);
 }
 
+// Cible EXCLUSIVE : l'image du logo du système de jeu actif, c.-à-d. une
+// image servie depuis « systems/<id du système>/… » (ex. systems/dnd5e/…).
+// C'est le logo D&D de la section « Système de jeu » des Réglages — aucune
+// autre image de cette zone n'est servie depuis /systems/, donc lui seul
+// déclenche l'easter egg (pas le logo Foundry, pas les logos de modules).
 function _trollEggCibleLogo(el) {
   if (!el || !el.closest) return null;
-  // le logo est souvent un lien vers foundryvtt.com
-  const a = el.closest("a[href*='foundryvtt.com'], a[href*='foundryvtt.org']");
-  if (a) return a;
-  // ...ou une image dont src / alt / classe évoque Foundry
+  const sysId = (globalThis.game?.system?.id || "").toLowerCase();
+  const estSrcSysteme = (s) => {
+    s = (s || "").toLowerCase();
+    return (sysId && s.includes(`systems/${sysId}/`)) || /\/systems\//.test(s);
+  };
+  // 1) l'image <img> du logo système (cas normal des Réglages).
   const img = el.closest("img");
-  if (img) {
-    const s = ((img.getAttribute("src") || "") + " " + (img.getAttribute("alt") || "") + " " + (img.className || "")).toLowerCase();
-    if (/foundry|fvtt|logo/.test(s)) return img;
+  if (img && estSrcSysteme((img.getAttribute("src") || "") + " " + (img.currentSrc || ""))) return img;
+  // 2) repli : l'élément (ou un ancêtre très proche) dont le background-image
+  //    pointe vers /systems/ — même logo, rendu en CSS plutôt qu'en <img>.
+  let node = el;
+  for (let i = 0; node && i < 4; i++, node = node.parentElement) {
+    try {
+      const bg = getComputedStyle(node).backgroundImage || "";
+      if (bg && bg !== "none" && estSrcSysteme(bg)) return node;
+    } catch (e) { /* ignore */ }
   }
-  // ...ou un élément portant une classe "logo"
-  const logo = el.closest(".fvtt-logo, .foundry-logo, [class*='logo']");
-  if (logo) return logo;
   return null;
 }
 
 function _trollEggOnClick(ev) {
   const t = ev.target;
   if (!t || !t.closest) return;
-  // uniquement dans l'onglet / la zone des Réglages
-  if (!t.closest("#settings, [data-tab='settings'], section.settings-sidebar, aside#settings, .settings")) return;
   if (!_trollEggCibleLogo(t)) return;
   ev.preventDefault();
   ev.stopPropagation();

@@ -417,6 +417,46 @@ export async function validateActor(actorId) {
     ui.notifications?.info(tl("{0} validé et verrouillé.", actor.name));
 }
 
+// ---- Demandes de suppression (joueur → MJ) ----
+// Le joueur pose un flag pendingDeletion sur SON acteur ; le MJ voit la demande
+// dans l'onglet Validation du Casier et l'accepte (suppression définitive) ou la
+// refuse. La suppression réelle reste réservée au MJ.
+export function getDeletionRequests() {
+    return (game.actors ?? [])
+        .filter(a => a.type === "character" && !estHorsPrincipale(a) && a.getFlag(MOD, "pendingDeletion"))
+        .map(a => {
+            const d = a.getFlag(MOD, "pendingDeletion") || {};
+            return {
+                id: a.id,
+                name: a.name,
+                ownerName: game.users.get(a.getFlag(MOD, "createdFor"))?.name ?? d.byName ?? "—",
+                reason: d.reason ?? "",
+                dateISO: d.dateISO ?? ""
+            };
+        });
+}
+export async function approveDeletion(actorId) {
+    if (!game.user.isGM) return;
+    const actor = game.actors.get(actorId);
+    if (!actor) return;
+    const uid = actor.getFlag(MOD, "createdFor");
+    const name = actor.name;
+    try { await actor.delete(); }
+    catch (e) { journal.avert(tl("[{0}] Suppression de « {1} » :", MOD, name), e); ui.notifications?.error(tl("Échec de la suppression de {0}.", name)); return; }
+    if (uid) ChatMessage.create({ whisper: [uid], speaker: { alias: tl("Validation") }, content: tl("🗑️ Votre personnage <strong>{0}</strong> a été supprimé par le MJ, comme demandé.", esc(name)) });
+    notifierDiscord(tl("🗑️ **{0}** a été supprimé (demande de suppression du joueur acceptée).", md(name)));
+    ui.notifications?.info(tl("{0} supprimé.", name));
+}
+export async function rejectDeletion(actorId) {
+    if (!game.user.isGM) return;
+    const actor = game.actors.get(actorId);
+    if (!actor) return;
+    const uid = actor.getFlag(MOD, "createdFor");
+    await actor.unsetFlag(MOD, "pendingDeletion");
+    if (uid) ChatMessage.create({ whisper: [uid], speaker: { alias: tl("Validation") }, content: tl("↩️ Votre demande de suppression de <strong>{0}</strong> a été refusée par le MJ.", esc(actor.name)) });
+    ui.notifications?.info(tl("Demande de suppression refusée pour {0}.", actor.name));
+}
+
 // ---- Suivi des modifications de montée de niveau ----------------------------
 // Instantané de la CONSTRUCTION d'une fiche, pour comparer avant/après level-up.
 function buildSnapshot(actor) {
@@ -619,20 +659,7 @@ const aideValeur = (v) =>
     tl("Valeur de la fiche : pièces de la bourse converties en po + prix des objets (armes, équipement, consommables, outils…) multiplié par la quantité.")
     + (v.budget > 0 ? " " + tl("Budget de départ : {0} po.", nFr(v.budget)) : "");
 
-function detailValeurHtml(v) {
-    const lignes = [];
-    lignes.push(`<li><i class="fa-solid fa-sack-dollar"></i> ${tl("Bourse")} : <b>${nFr(v.or)}</b> ${tl("po")}</li>`);
-    lignes.push(`<li><i class="fa-solid fa-boxes-stacked"></i> ${tl("Objets")} : <b>${nFr(v.poObjets)}</b> ${tl("po")}</li>`);
-    if (v.sansPrix) lignes.push(`<li class="scwm-valeur-sansprix"><i class="fa-solid fa-circle-question"></i> ${tl("{0} objet(s) sans prix (non comptés)", v.sansPrix)}</li>`);
-    const top = v.objets.slice(0, 5).map(o => `<li class="scwm-valeur-objet"><span>${esc(o.nom)}${o.qty > 1 ? ` ×${o.qty}` : ""}</span><span>${nFr(o.po)} ${tl("po")}</span></li>`).join("");
-    return `<details class="scwm-valeur-detail">
-        <summary>${tl("Détail de la valeur")}</summary>
-        <ul>${lignes.join("")}</ul>
-        ${top ? `<ul class="scwm-valeur-objets"><li class="scwm-valeur-objets-titre">${tl("Objets les plus chers")}</li>${top}</ul>` : ""}
-    </details>`;
-}
-
-// Bloc complet pour l'onglet Validation du casier MJ.
+// Bloc pour l'onglet Validation du casier MJ (ligne de synthèse uniquement).
 export function valeurFicheHtml(actor) {
     const v = valeurFiche(actor);
     const e = ETATS_VALEUR[v.etat] ?? ETATS_VALEUR.aucun;
@@ -643,7 +670,6 @@ export function valeurFicheHtml(actor) {
             ${v.budget > 0 ? `<span class="scwm-valeur-budget">/ ${nFr(v.budget)} ${tl("po")}</span>` : ""}
             <span class="scwm-valeur-etat">${e.texte(v)}</span>
         </div>
-        ${detailValeurHtml(v)}
     </div>`;
 }
 
@@ -659,7 +685,7 @@ export function valeurFichePuce(actor, { budget = true } = {}) {
     const e = ETATS_VALEUR[etat] ?? ETATS_VALEUR.aucun;
     const suffixe = afficheBudget ? ` <small>(${e.texte(v)})</small>` : "";
     const puce = `<span class="scwm-cvh-puce scwm-valeur-puce scwm-valeur-${etat}" data-tooltip="${esc(aideValeur(v))}"><i class="fa-solid ${e.icone}"></i> ${tl("Valeur")} <b>${nFr(v.total)}</b> ${tl("po")}${afficheBudget ? ` / ${nFr(v.budget)}` : ""}${suffixe}</span>`;
-    return { puce, detail: detailValeurHtml(v) };
+    return { puce, detail: "" };
 }
 
 // Tous les personnages du joueur courant (créés par le MJ ou via demande).
@@ -809,6 +835,12 @@ export function openPlayerHub() {
         // n'est pas validée, simple info une fois validée.
         const vf = valeurFichePuce(a, { budget: a.getFlag(MOD, "validated") !== true });
         const pucesAll = puces + (vf.puce || "");
+        // Demande de suppression (joueur → MJ) : bouton « Demander » ou, si une
+        // demande est déjà en attente, badge + bouton « Annuler la demande ».
+        const delPending = a.getFlag(MOD, "pendingDeletion");
+        const delBtn = delPending
+            ? bouton("delcancel", a.id, "fa-rotate-left", tl("Annuler la demande"), `data-tooltip="${tl("Suppression demandée au MJ — cliquer pour annuler la demande")}"`, "scwm-cvh-discret")
+            : bouton("delreq", a.id, "fa-trash", tl("Demander la suppression"), `data-tooltip="${tl("Demander au MJ la suppression définitive de ce personnage")}"`, "scwm-cvh-discret scwm-cvh-danger");
         let xp = "";
         if (starXpEnabled()) {
             // Système d'étoiles : l'XP dnd5e ne sert qu'à piloter le bouton de
@@ -838,15 +870,16 @@ export function openPlayerHub() {
                 <div class="scwm-cvh-tete">
                     <h4>${esc(a.name)}</h4>
                     <span class="scwm-cvh-statut" data-tooltip="${esc(st.aide)}"><i class="fa-solid ${st.icone}"></i> ${st.texte}</span>
+                    ${delPending ? `<span class="scwm-cvh-statut scwm-cvh-statut-suppr" data-tooltip="${tl("Une suppression a été demandée au MJ pour ce personnage.")}"><i class="fa-solid fa-trash"></i> ${tl("Suppression demandée")}</span>` : ""}
                 </div>
                 ${ligne2 ? `<p class="scwm-cvh-sous">${ligne2}</p>` : ""}
                 ${i.histo ? `<p class="scwm-cvh-histo"><i class="fa-solid fa-scroll"></i> ${esc(i.histo)}</p>` : ""}
                 ${pucesAll ? `<div class="scwm-cvh-puces">${pucesAll}</div>` : ""}
-                ${vf.detail || ""}
                 ${xp}
                 <div class="scwm-cvh-actions">
                     ${bouton("open", a.id, "fa-id-card", tl("Fiche"), "", "scwm-cvh-discret")}
                     ${st.btns}
+                    ${delBtn}
                 </div>
             </div>
         </article>`;
@@ -965,6 +998,21 @@ export function openPlayerHub() {
                         } catch (e) {}
                     }
                     ui.notifications?.info(tl("Montée de niveau terminée — fiche re-verrouillée."));
+                } else if (a === "delreq" && ac) {
+                    // Demande de suppression au MJ (confirmation ; pas de suppression immédiate).
+                    const ok = await Dialog.confirm({
+                        title: tl("Demander la suppression"),
+                        content: `<p>${tl("Demander au MJ la <strong>suppression définitive</strong> de <strong>{0}</strong> ?", esc(ac.name))}</p><p><small>${tl("Le MJ devra accepter la demande ; la fiche n'est pas supprimée tout de suite.")}</small></p>`,
+                        defaultYes: false
+                    });
+                    if (!ok) return;   // garder le hub ouvert si on annule
+                    await ac.setFlag(MOD, "pendingDeletion", { by: game.user.id, byName: game.user.name, dateISO: new Date().toISOString() });
+                    ChatMessage.create({ whisper: gmIds(), speaker: { alias: tl("Validation") }, content: `${tl("🗑️ <strong>{0}</strong> demande la suppression de <strong>{1}</strong>.", esc(game.user.name), esc(ac.name))}` });
+                    notifierDiscord(tl("🗑️ **{0}** demande la suppression de **{1}**.", md(game.user.name), md(ac.name)));
+                    ui.notifications?.info(tl("Demande de suppression envoyée au MJ."));
+                } else if (a === "delcancel" && ac) {
+                    await ac.unsetFlag(MOD, "pendingDeletion");
+                    ui.notifications?.info(tl("Demande de suppression annulée."));
                 }
                 dlg.close();
             };
@@ -1170,7 +1218,7 @@ export function CharValidationHooks() {
     });
     Hooks.on("updateActor", (actor, changes) => {
         const f = changes?.flags?.[MOD];
-        if (f && ("pendingValidation" in f || "pendingLevelUp" in f || "locked" in f || "validated" in f || "createdFor" in f || "stock" in f || "levelUpGranted" in f)) ui.actors?.render();
+        if (f && ("pendingValidation" in f || "pendingLevelUp" in f || "locked" in f || "validated" in f || "createdFor" in f || "stock" in f || "levelUpGranted" in f || "pendingDeletion" in f || "-=pendingDeletion" in f)) ui.actors?.render();
     });
     // Nouvelle fiche créée.
     Hooks.on("createActor", async (actor, options, userId) => {

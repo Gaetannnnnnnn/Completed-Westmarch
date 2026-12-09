@@ -2,6 +2,32 @@
 // Généré à partir des textes du code ; une entrée absente reste en français.
 // © 2026 Soruta.
 export default {
+ // ---- Demande de suppression de personnage ----
+ "Demander la suppression": "Request deletion",
+ "Demander au MJ la suppression définitive de ce personnage": "Ask the GM to permanently delete this character",
+ "Annuler la demande": "Cancel the request",
+ "Suppression demandée au MJ — cliquer pour annuler la demande": "Deletion requested from the GM — click to cancel the request",
+ "Suppression demandée": "Deletion requested",
+ "Une suppression a été demandée au MJ pour ce personnage.": "A deletion has been requested from the GM for this character.",
+ "Demander au MJ la <strong>suppression définitive</strong> de <strong>{0}</strong> ?": "Ask the GM to <strong>permanently delete</strong> <strong>{0}</strong>?",
+ "Le MJ devra accepter la demande ; la fiche n'est pas supprimée tout de suite.": "The GM will have to accept the request; the sheet is not deleted right away.",
+ "🗑️ <strong>{0}</strong> demande la suppression de <strong>{1}</strong>.": "🗑️ <strong>{0}</strong> requests the deletion of <strong>{1}</strong>.",
+ "🗑️ **{0}** demande la suppression de **{1}**.": "🗑️ **{0}** requests the deletion of **{1}**.",
+ "Demande de suppression envoyée au MJ.": "Deletion request sent to the GM.",
+ "Demande de suppression annulée.": "Deletion request cancelled.",
+ "🗑️ Votre personnage <strong>{0}</strong> a été supprimé par le MJ, comme demandé.": "🗑️ Your character <strong>{0}</strong> has been deleted by the GM, as requested.",
+ "[{0}] Suppression de « {1} » :": "[{0}] Deletion of “{1}”:",
+ "Échec de la suppression de {0}.": "Failed to delete {0}.",
+ "🗑️ **{0}** a été supprimé (demande de suppression du joueur acceptée).": "🗑️ **{0}** has been deleted (player deletion request accepted).",
+ "{0} supprimé.": "{0} deleted.",
+ "↩️ Votre demande de suppression de <strong>{0}</strong> a été refusée par le MJ.": "↩️ Your deletion request for <strong>{0}</strong> has been refused by the GM.",
+ "Demande de suppression refusée pour {0}.": "Deletion request refused for {0}.",
+ "Demandes de suppression": "Deletion requests",
+ "<i class=\"fa-solid fa-trash\"></i> Suppression demandée": "<i class=\"fa-solid fa-trash\"></i> Deletion requested",
+ "<i class=\"fa-solid fa-xmark\"></i> Refuser": "<i class=\"fa-solid fa-xmark\"></i> Refuse",
+ "Aucune demande de suppression.": "No deletion request.",
+ "Supprimer le personnage": "Delete character",
+ "Supprimer <strong>définitivement</strong> <strong>{0}</strong> ? Cette action est irréversible.": "Permanently delete <strong>{0}</strong>? This action cannot be undone.",
  // ---- Valeur de la fiche (budget de départ) ----
  "Valeur": "Value",
  "Bourse": "Purse",

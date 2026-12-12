@@ -3,7 +3,7 @@
                    Module Foundry VTT — Privé
 ================================================================================
 
-Version : 7.2.4
+Version : 7.2.5
 Auteur  : Soruta (Discord : s0ruta)
 Système : dnd5e sur Foundry VTT v13+ (ciblé v14)
 Accès   : © 2026 Soruta — Tous droits réservés. Usage personnel autorisé.
@@ -217,6 +217,10 @@ Tout diagnostic doit passer par le compte GM en reproduisant l'interaction UI.
 ================================================================================
                    COMPLETED WESTMARCH — MISES À JOUR
 ================================================================================
+
+v7.2.5 | 2026-12-12
+   - Correctif — cliquer sur le portrait ou le jeton d'un personnage (quand
+     l'image provient du système) ne déclenche plus d'action inattendue.
 
 v7.2.4 | 2026-12-09
    - Valeur de la fiche : le bloc est désormais TOUJOURS affiché sur les

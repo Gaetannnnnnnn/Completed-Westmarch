@@ -2,6 +2,8 @@
 // Généré à partir des textes du code ; une entrée absente reste en français.
 // © 2026 Soruta.
 export default {
+ "🥚 Easter egg caché": "🥚 Hidden easter egg",
+ "Active le petit easter egg caché du module. Décochez pour le désactiver.": "Enables the module's little hidden easter egg. Uncheck to disable it.",
  "🧹 <strong>{0}</strong> supprimé — pensez à supprimer aussi ses fichiers sur le serveur Linux (Foundry ne les efface pas) :": "🧹 <strong>{0}</strong> deleted — remember to also delete its files on the Linux server (Foundry does not remove them):",
  "Aucun fichier uploadé repéré automatiquement — vérifiez quand même le dossier du personnage sur le serveur.": "No uploaded file detected automatically — check the character folder on the server anyway.",
  "Pensez à supprimer aussi les fichiers de {0} sur le serveur Linux.": "Remember to also delete {0}'s files on the Linux server.",

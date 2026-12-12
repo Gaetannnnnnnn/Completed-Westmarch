@@ -106,6 +106,14 @@ const S = (name, hint, def = "") => ({
 
 export function registerSettings() {
 
+    // Easter egg caché — interrupteur discret (liste standard des réglages du
+    // module). Coché par défaut ; décocher le désactive immédiatement.
+    game.settings.register(MOD, "trollEgg", B(
+        tl("🥚 Easter egg caché"),
+        tl("Active le petit easter egg caché du module. Décochez pour le désactiver."),
+        true,
+        { config: true }));
+
     // ============================================================
     // DOSSIERS & COMPENDIUMS COMMUNS
     // Renseignés une seule fois ici ; lus par toutes les fonctions

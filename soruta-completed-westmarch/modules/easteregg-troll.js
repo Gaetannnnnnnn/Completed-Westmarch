@@ -6,6 +6,15 @@
 // © 2026 Soruta.
 // ============================================================
 
+import { MOD } from "./const.js";
+
+// L'easter egg est-il activé ? (réglage "trollEgg", coché par défaut). Vérifié à
+// chaque clic → l'interrupteur agit immédiatement, sans rechargement.
+const _trollEggActif = () => {
+  try { return globalThis.game?.settings?.get(MOD, "trollEgg") !== false; }
+  catch { return true; }
+};
+
 export function TrollEggHooks() {
   // Un clic sur le logo du système de jeu (D&D) lance le mini-jeu.
   document.addEventListener("click", _trollEggOnClick, true);
@@ -41,6 +50,14 @@ function _trollEggCibleLogo(el) {
 function _trollEggOnClick(ev) {
   const t = ev.target;
   if (!t || !t.closest) return;
+  if (!_trollEggActif()) return;
+  // Jamais depuis une fiche, un sélecteur de fichier, une config de jeton…
+  // (changer le portrait/jeton d'un perso ne doit PAS déclencher l'easter egg,
+  // même si l'image par défaut est servie depuis /systems/).
+  if (t.closest(".sheet, .filepicker, .file-picker, .fp-browser, .filepicker-app, .token-sheet")) return;
+  // Uniquement dans le panneau Réglages de la barre latérale (là où se trouve le
+  // logo du système de jeu) — les fiches/sélecteurs sont dans d'autres fenêtres.
+  if (!t.closest('#settings, section#settings, section.settings, [data-tab="settings"], .settings-sidebar')) return;
   if (!_trollEggCibleLogo(t)) return;
   ev.preventDefault();
   ev.stopPropagation();

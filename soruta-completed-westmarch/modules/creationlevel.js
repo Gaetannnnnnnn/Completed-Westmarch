@@ -18,34 +18,55 @@ import { tl } from "./i18n.js";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-// Liste configurée : [{ level, nb, req }]. nb=0 → toujours disponible.
+// Liste configurée : [{ level, nb, req, max }].
+//   nb=0  → pas de condition de niveau (critère toujours rempli).
+//   max=0 → pas de plafond (nombre de persos illimité à ce niveau) ;
+//   max=N → au plus N perso(s) peuvent être créés à ce niveau.
 export function niveauxConfig() {
     let v;
     try { v = game.settings.get(MOD, "creationLevels"); } catch { v = null; }
-    if (!Array.isArray(v) || !v.length) v = [{ level: 1, nb: 0, req: 0 }];
+    if (!Array.isArray(v) || !v.length) v = [{ level: 1, nb: 0, req: 0, max: 0 }];
     return v.map(e => ({
         level: Math.max(1, Math.min(20, Number(e.level) || 1)),
         nb: Math.max(0, Number(e.nb) || 0),
-        req: Math.max(1, Math.min(20, Number(e.req) || 1))
+        req: Math.max(1, Math.min(20, Number(e.req) || 1)),
+        // Absent (ancienne config) → 0 = illimité, pour ne rien plafonner sans
+        // que le MJ l'ait décidé. Les nouvelles lignes du formulaire proposent 1.
+        max: Math.max(0, Math.min(99, Number(e.max ?? 0) || 0))
     })).sort((a, b) => a.level - b.level);
 }
 
 const niveauActeur = (a) => Number(a?.system?.details?.level) || 0;
 
+// Persos VIVANTS du joueur : actifs (Propriétaire) + en stock (Observateur).
+// Les morts/retraités vivent dans le compendium du cimetière → hors game.actors,
+// donc déjà exclus. Un perso dont le MJ a retiré la permission (→ Aucun) ne
+// compte plus. Aligné sur la logique « Mon casier » (actorsForUser).
 function persosDe(userId) {
-    const u = game.users?.get(userId);
-    if (!u) return [];
-    return (game.actors ?? []).filter(a => a.type === "character" && a.testUserPermission?.(u, "OWNER"));
+    const L = CONST.DOCUMENT_OWNERSHIP_LEVELS;
+    return (game.actors ?? []).filter(a => {
+        if (a.type !== "character") return false;
+        const own = a.ownership?.[userId] ?? a.ownership?.default ?? L.NONE;
+        const rattache = a.getFlag(MOD, "createdFor") === userId && own >= L.OBSERVER;
+        return rattache || own === L.OWNER;
+    });
 }
 
-// Niveaux débloqués pour un joueur : [{ level, nb, req, unlocked }].
-// Critère « les plus hauts niveaux » : il suffit de compter les persos ≥ req.
+// Combien de persos VIVANTS du joueur ont été créés à ce niveau (drapeau creationLevel).
+const persosAuNiveau = (persos, level) =>
+    persos.filter(a => Number(a.getFlag(MOD, "creationLevel")) === level).length;
+
+// Niveaux débloqués : [{ level, nb, req, max, condOk, dejaAuNiveau, plafondAtteint, unlocked }].
+//   condOk        : la condition de niveau est remplie (ou nb=0).
+//   plafondAtteint: le quota de persos à ce niveau est atteint (max>0).
+//   unlocked      : réellement proposable = condOk ET non plafonné.
 export function niveauxDebloques(userId) {
     const persos = persosDe(userId);
     return niveauxConfig().map(e => {
-        let unlocked = true;
-        if (e.nb > 0) unlocked = persos.filter(a => niveauActeur(a) >= e.req).length >= e.nb;
-        return { ...e, unlocked };
+        const condOk = e.nb > 0 ? persos.filter(a => niveauActeur(a) >= e.req).length >= e.nb : true;
+        const dejaAuNiveau = persosAuNiveau(persos, e.level);
+        const plafondAtteint = e.max > 0 && dejaAuNiveau >= e.max;
+        return { ...e, condOk, dejaAuNiveau, plafondAtteint, unlocked: condOk && !plafondAtteint };
     });
 }
 
@@ -65,12 +86,19 @@ export function niveauAutorise(userId, level) {
     return niveauxDebloques(userId).some(e => e.level === Number(level) && e.unlocked);
 }
 
-// <select> pour la fenêtre de demande (verrouillés = option désactivée + critère).
+// <select> pour la fenêtre de demande (verrouillés = option désactivée + raison).
 export function selectNiveauHtml(userId) {
     const liste = niveauxDebloques(userId);
     const premierDispo = liste.find(e => e.unlocked)?.level;
     const options = liste.map(e => {
-        const lbl = e.unlocked ? tl("Niveau {0}", e.level) : `${tl("Niveau {0}", e.level)} — ${critereTexte(e)}`;
+        let lbl = tl("Niveau {0}", e.level);
+        if (!e.unlocked) {
+            // Un plafond atteint prime sur la condition dans le message.
+            const raison = e.plafondAtteint
+                ? tl("quota atteint ({0}/{1})", e.dejaAuNiveau, e.max)
+                : critereTexte(e);
+            lbl = `${lbl} — ${raison}`;
+        }
         const sel = e.unlocked && e.level === premierDispo ? "selected" : "";
         return `<option value="${e.level}" ${e.unlocked ? "" : "disabled"} ${sel}>${esc(lbl)}</option>`;
     }).join("");
@@ -92,17 +120,20 @@ export function xpPourNiveau(level) {
 export async function ouvrirConfigNiveaux() {
     if (!game.user.isGM) return;
     const uid = foundry.utils.randomID();
-    const ligne = (e = { level: 1, nb: 0, req: 1 }) => `
+    const ligne = (e = { level: 1, nb: 0, req: 1, max: 1 }) => `
         <div class="scwm-cl-row" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:4px 0;">
             <label style="margin:0;">${tl("Niveau")} <input type="number" min="1" max="20" class="scwm-cl-level" value="${e.level}" style="width:4em;"></label>
             <span style="opacity:.6;">${tl("si")}</span>
             <input type="number" min="0" max="20" class="scwm-cl-nb" value="${e.nb}" style="width:4em;" title="${tl("Nombre de personnages requis (0 = toujours disponible)")}">
             <span>${tl("perso(s) ≥ niv.")}</span>
             <input type="number" min="1" max="20" class="scwm-cl-req" value="${e.req}" style="width:4em;">
+            <span style="opacity:.6;">${tl("— max")}</span>
+            <input type="number" min="0" max="99" class="scwm-cl-max" value="${e.max ?? 1}" style="width:4em;" title="${tl("Nombre maximum de persos créés à ce niveau (0 = illimité)")}">
+            <span>${tl("perso(s)")}</span>
             <button type="button" class="scwm-cl-del" title="${tl("Supprimer")}" style="margin-left:auto;"><i class="fa-solid fa-trash"></i></button>
         </div>`;
     const content = `<div id="${uid}" class="scwm-cl-config">
-        <p style="opacity:.8;font-size:.9em;">${tl("Niveaux proposés à la création. Pour un niveau conditionnel, indiquez combien de personnages du joueur (ses plus hauts niveaux) doivent atteindre quel niveau. « 0 perso » = toujours disponible.")}</p>
+        <p style="opacity:.8;font-size:.9em;">${tl("Niveaux proposés à la création. Pour un niveau conditionnel, indiquez combien de personnages du joueur (ses plus hauts niveaux) doivent atteindre quel niveau (« 0 perso » = toujours disponible). « max » = combien de persos un joueur peut créer à ce niveau (0 = illimité) : une fois le quota atteint, ce niveau n'est plus proposé et le joueur passe au suivant. Comptage : persos actifs + en stock (les morts/retraités ne comptent pas).")}</p>
         <div class="scwm-cl-rows">${niveauxConfig().map(ligne).join("")}</div>
         <button type="button" class="scwm-cl-add" style="margin-top:8px;"><i class="fa-solid fa-plus"></i> ${tl("Ajouter un niveau")}</button>
     </div>`;
@@ -126,7 +157,8 @@ export async function ouvrirConfigNiveaux() {
                     return [...root.querySelectorAll(".scwm-cl-row")].map(r => ({
                         level: Math.max(1, Math.min(20, Number(r.querySelector(".scwm-cl-level")?.value) || 1)),
                         nb: Math.max(0, Number(r.querySelector(".scwm-cl-nb")?.value) || 0),
-                        req: Math.max(1, Math.min(20, Number(r.querySelector(".scwm-cl-req")?.value) || 1))
+                        req: Math.max(1, Math.min(20, Number(r.querySelector(".scwm-cl-req")?.value) || 1)),
+                        max: Math.max(0, Math.min(99, Number(r.querySelector(".scwm-cl-max")?.value) || 0))
                     }));
                 }
             },
@@ -139,7 +171,7 @@ export async function ouvrirConfigNiveaux() {
     const map = new Map();
     for (const e of res) map.set(e.level, e);           // dédoublonne par niveau
     const arr = [...map.values()].sort((a, b) => a.level - b.level);
-    if (!arr.length) arr.push({ level: 1, nb: 0, req: 1 });
+    if (!arr.length) arr.push({ level: 1, nb: 0, req: 1, max: 0 });
     await game.settings.set(MOD, "creationLevels", arr);
     ui.notifications?.info(tl("Niveaux de création enregistrés."));
 }

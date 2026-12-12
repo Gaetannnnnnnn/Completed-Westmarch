@@ -2,6 +2,10 @@
 // Généré à partir des textes du code ; une entrée absente reste en français.
 // © 2026 Soruta.
 export default {
+ "quota atteint ({0}/{1})": "quota reached ({0}/{1})",
+ "Nombre maximum de persos créés à ce niveau (0 = illimité)": "Maximum number of characters created at this level (0 = unlimited)",
+ "perso(s)": "char(s)",
+ "Niveaux proposés à la création. Pour un niveau conditionnel, indiquez combien de personnages du joueur (ses plus hauts niveaux) doivent atteindre quel niveau (« 0 perso » = toujours disponible). « max » = combien de persos un joueur peut créer à ce niveau (0 = illimité) : une fois le quota atteint, ce niveau n'est plus proposé et le joueur passe au suivant. Comptage : persos actifs + en stock (les morts/retraités ne comptent pas).": "Levels offered at creation. For a conditional level, set how many of the player's characters (their highest levels) must reach which level (\"0 char\" = always available). \"max\" = how many characters a player may create at this level (0 = unlimited): once the quota is reached, this level is no longer offered and the player moves to the next one. Counting: active + stock characters (dead/retired ones don't count).",
  "🥚 Easter egg caché": "🥚 Hidden easter egg",
  "Active le petit easter egg caché du module. Décochez pour le désactiver.": "Enables the module's little hidden easter egg. Uncheck to disable it.",
  "🧹 <strong>{0}</strong> supprimé — pensez à supprimer aussi ses fichiers sur le serveur Linux (Foundry ne les efface pas) :": "🧹 <strong>{0}</strong> deleted — remember to also delete its files on the Linux server (Foundry does not remove them):",

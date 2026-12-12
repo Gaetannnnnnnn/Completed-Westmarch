@@ -3,7 +3,7 @@
                    Module Foundry VTT — Privé
 ================================================================================
 
-Version : 7.2.5
+Version : 7.3.0
 Auteur  : Soruta (Discord : s0ruta)
 Système : dnd5e sur Foundry VTT v13+ (ciblé v14)
 Accès   : © 2026 Soruta — Tous droits réservés. Usage personnel autorisé.
@@ -217,6 +217,19 @@ Tout diagnostic doit passer par le compte GM en reproduisant l'interaction UI.
 ================================================================================
                    COMPLETED WESTMARCH — MISES À JOUR
 ================================================================================
+
+v7.3.0 | 2026-12-12
+   - Niveaux de création — plafond par niveau. Chaque niveau proposé a
+     maintenant un « max » = nombre de persos qu'un joueur peut créer à ce
+     niveau (0 = illimité). Une fois le quota atteint, le niveau n'est plus
+     proposé (grisé, « quota atteint X/N ») et le joueur passe au niveau
+     débloqué suivant — fini la création en boucle au même niveau. Le comptage
+     porte sur les persos VIVANTS (actifs + en stock) ; les morts/retraités
+     (compendium du cimetière) ne comptent pas. Correctif au passage : le
+     comptage des conditions de déblocage inclut désormais les persos en stock
+     (avant : persos actifs seulement). Fichier : modules/creationlevel.js.
+     Note MJ : les anciennes configs gardent « max 0 » (illimité) — à ajuster
+     dans « Niveaux de création » pour activer les plafonds.
 
 v7.2.5 | 2026-12-12
    - Correctif — cliquer sur le portrait ou le jeton d'un personnage (quand

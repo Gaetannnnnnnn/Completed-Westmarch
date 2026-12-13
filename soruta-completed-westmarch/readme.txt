@@ -3,7 +3,7 @@
                    Module Foundry VTT — Privé
 ================================================================================
 
-Version : 7.3.0
+Version : 7.4.0
 Auteur  : Soruta (Discord : s0ruta)
 Système : dnd5e sur Foundry VTT v13+ (ciblé v14)
 Accès   : © 2026 Soruta — Tous droits réservés. Usage personnel autorisé.
@@ -217,6 +217,20 @@ Tout diagnostic doit passer par le compte GM en reproduisant l'interaction UI.
 ================================================================================
                    COMPLETED WESTMARCH — MISES À JOUR
 ================================================================================
+
+v7.4.0 | 2026-12-13
+   - Niveaux de création — nouveau modèle PAR PALIERS, basé sur le perso le plus
+     haut du joueur. Chaque palier : « perso le plus haut ≥ niveau X → création
+     jusqu'au niveau Y, max Z perso(s) ». Le joueur choisit librement son niveau
+     de création de 1 au plafond de son palier. Anti-boucle : il ne peut pas
+     créer un perso de plus tant qu'il n'a pas atteint le palier suivant (ex. 2
+     persos max avant d'atteindre le 3e palier). Comptage : persos vivants
+     (actifs + stock) ; morts/retraités exclus ; le « perso le plus haut » = le
+     plus haut niveau parmi eux. Remplace le modèle 7.3.0 (plafond par niveau).
+     Fichiers : modules/creationlevel.js, modules/charvalidation.js.
+     Note MJ : ouvre « Paliers de création » (réglages) pour définir tes paliers
+     (seuil / niveau max / nombre de persos). Les anciennes configs sont relues
+     au mieux mais à revérifier.
 
 v7.3.0 | 2026-12-12
    - Niveaux de création — plafond par niveau. Chaque niveau proposé a

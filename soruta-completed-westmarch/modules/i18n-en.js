@@ -2,6 +2,20 @@
 // Généré à partir des textes du code ; une entrée absente reste en français.
 // © 2026 Soruta.
 export default {
+ "Tu as déjà {0} personnage(s) — le maximum pour ton palier (perso le plus haut : niveau {1}). Fais monter un personnage pour débloquer le palier suivant.": "You already have {0} character(s) — the maximum for your tier (highest character: level {1}). Level up a character to unlock the next tier.",
+ "(jusqu'au niveau {0})": "(up to level {0})",
+ "perso le plus haut ≥ niv.": "highest character ≥ lvl",
+ "Niveau du perso le plus haut du joueur pour atteindre ce palier (0 = palier de base)": "Level of the player's highest character to reach this tier (0 = base tier)",
+ "→ création jusqu'au niv.": "→ creation up to lvl",
+ "Niveau max auquel le joueur peut créer dans ce palier": "Max level the player can create at in this tier",
+ ", max": ", max",
+ "Nombre max de persos autorisés dans ce palier (0 = illimité)": "Max number of characters allowed in this tier (0 = unlimited)",
+ "Ajouter un palier": "Add a tier",
+ "Paliers de création, selon le perso le plus haut du joueur. Pour chaque palier : le niveau du perso le plus haut requis, le niveau MAX auquel il peut créer (il choisit librement de 1 à ce max), et le nombre MAX de persos autorisés (il ne peut pas en créer un de plus tant qu'il n'a pas atteint le palier suivant). Comptage : persos actifs + en stock (les morts/retraités ne comptent pas).": "Creation tiers, based on the player's highest character. For each tier: the required highest-character level, the MAX level they can create at (they freely choose from 1 to that max), and the MAX number of characters allowed (they can't create one more until they reach the next tier). Counting: active + stock characters (dead/retired ones don't count).",
+ "Paliers de création": "Creation tiers",
+ "Paliers de création enregistrés.": "Creation tiers saved.",
+ "Tu as atteint le nombre maximum de personnages pour ton palier. Fais monter un personnage pour débloquer le palier suivant.": "You have reached the maximum number of characters for your tier. Level up a character to unlock the next tier.",
+ "Ce niveau de création n'est pas autorisé pour toi.": "This creation level is not allowed for you.",
  "quota atteint ({0}/{1})": "quota reached ({0}/{1})",
  "Nombre maximum de persos créés à ce niveau (0 = illimité)": "Maximum number of characters created at this level (0 = unlimited)",
  "perso(s)": "char(s)",

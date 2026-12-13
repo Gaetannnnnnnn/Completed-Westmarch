@@ -27,7 +27,7 @@ import { Dialog } from "./compat.js";
 import { commonFolderNewChars, commonFolderPJ } from "./settings.js";
 import { tl, memeNom } from "./i18n.js";
 import { starXpEnabled, progressFor } from "./starxp.js";
-import { selectNiveauHtml, niveauAutorise, niveauMaxDebloque, xpPourNiveau, niveauxConfig } from "./creationlevel.js";
+import { selectNiveauHtml, niveauAutorise, niveauMaxDebloque, xpPourNiveau, peutCreer } from "./creationlevel.js";
 
 // ---- Frontière construction / jeu -------------------------------------------
 // Chemins d'acteur relevant de la CONSTRUCTION (verrouillés).
@@ -376,7 +376,7 @@ export async function approveCreation(userId) {
     const asStock = activeCountForUser(userId) >= maxActive();
     // Niveau de création : niveau demandé, borné au max débloqué pour ce joueur
     // (défense au cas où sa situation aurait changé depuis la demande).
-    const nivDemande = Number(req.level) || niveauxConfig()[0].level;
+    const nivDemande = Number(req.level) || 1;
     const niveau = niveauAutorise(userId, nivDemande) ? nivDemande : niveauMaxDebloque(userId);
     const xp = xpPourNiveau(niveau);
     const actor = await Actor.create({
@@ -732,8 +732,8 @@ export function myCharActors() {
 
 // Sous-fenêtre : formulaire de demande d'un NOUVEAU personnage.
 function promptNewCharRequest() {
-    // Sélecteur de niveau : seulement si le MJ a configuré plus d'un niveau.
-    const niveauSel = niveauxConfig().length > 1 ? selectNiveauHtml(game.user.id) : "";
+    // Sélecteur de niveau (ou message de blocage si quota de persos atteint).
+    const niveauSel = selectNiveauHtml(game.user.id);
     new Dialog({
         title: tl("Demander un nouveau personnage"),
         content: `<div class="scwm-cv-hub">
@@ -747,15 +747,20 @@ function promptNewCharRequest() {
                     const root = html[0] ?? html;
                     const name = root.querySelector("[name=cv-name]")?.value.trim();
                     if (!name) { ui.notifications?.warn(tl("Indiquez un nom.")); return; }
-                    // Niveau demandé : valeur du <select>, repli sur le plus bas configuré.
-                    let level = Number(root.querySelector("[name=cv-level]")?.value) || niveauxConfig()[0].level;
-                    // Garde-fou : refuse un niveau non débloqué (option trafiquée).
+                    // Garde-fou anti-boucle : quota de persos du palier atteint.
+                    if (!peutCreer(game.user.id).ok) {
+                        ui.notifications?.warn(tl("Tu as atteint le nombre maximum de personnages pour ton palier. Fais monter un personnage pour débloquer le palier suivant."));
+                        return;
+                    }
+                    // Niveau demandé : valeur du <select>, repli sur 1.
+                    let level = Number(root.querySelector("[name=cv-level]")?.value) || 1;
+                    // Garde-fou : refuse un niveau au-delà du max du palier (option trafiquée).
                     if (!niveauAutorise(game.user.id, level)) {
-                        ui.notifications?.warn(tl("Ce niveau n'est pas débloqué pour vous."));
+                        ui.notifications?.warn(tl("Ce niveau de création n'est pas autorisé pour toi."));
                         return;
                     }
                     await game.user.setFlag(MOD, "charRequest", { name, level, dateISO: new Date().toISOString() });
-                    const mentionNiv = niveauSel ? tl(" (niveau {0})", level) : "";
+                    const mentionNiv = tl(" (niveau {0})", level);
                     ChatMessage.create({ whisper: gmIds(), speaker: { alias: tl("Validation") }, content: `${tl("📝 <strong>{0}</strong> demande la création d'un personnage : « {1} »{2}.", esc(game.user.name), esc(name), esc(mentionNiv))}` });
                     notifierDiscord(tl("📝 **{0}** demande la création d'un personnage : « {1} »{2}.", md(game.user.name), md(name), mentionNiv));
                     ui.notifications?.info(tl("Demande envoyée."));

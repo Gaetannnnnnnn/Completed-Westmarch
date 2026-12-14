@@ -3,7 +3,7 @@
                    Module Foundry VTT — Privé
 ================================================================================
 
-Version : 7.4.0
+Version : 7.4.1
 Auteur  : Soruta (Discord : s0ruta)
 Système : dnd5e sur Foundry VTT v13+ (ciblé v14)
 Accès   : © 2026 Soruta — Tous droits réservés. Usage personnel autorisé.
@@ -217,6 +217,13 @@ Tout diagnostic doit passer par le compte GM en reproduisant l'interaction UI.
 ================================================================================
                    COMPLETED WESTMARCH — MISES À JOUR
 ================================================================================
+
+v7.4.1 | 2026-12-14
+   - Correctif — plantage « currentTarget is null » en fermant la fenêtre
+     « Paliers de création » depuis les réglages (le bouton relisait l'élément
+     de l'événement après l'ouverture de la fenêtre, alors qu'il n'existait
+     plus). Textes des réglages mis à jour pour le modèle par paliers.
+     Fichier : modules/settings.js.
 
 v7.4.0 | 2026-12-13
    - Niveaux de création — nouveau modèle PAR PALIERS, basé sur le perso le plus

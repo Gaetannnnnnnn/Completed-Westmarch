@@ -2076,12 +2076,10 @@ export function licenseBannerHtml() {
 function blocNiveauxCreationHtml() {
     let n = 1;
     try { const v = game.settings.get(MOD, "creationLevels"); if (Array.isArray(v) && v.length) n = v.length; } catch (e) {}
-    const resume = n <= 1
-        ? tl("Un seul niveau (niveau 1) : le champ niveau n'apparaît pas à la création.")
-        : tl("{0} niveaux proposés à la création.", n);
+    const resume = tl("{0} palier(s) configuré(s).", n);
     return `<div class="scwm-set" style="padding:10px 4px;border-bottom:1px solid rgba(255,255,255,0.06);">
-        <label style="display:block;font-weight:600;margin-bottom:4px;">${tl("Niveaux de création")}</label>
-        <p style="margin:0 0 6px;font-size:.8em;color:#999;">${tl("Niveaux proposés au joueur à la création (1, 3, 5…) et critères pour débloquer les niveaux supérieurs. À la création d'un niveau K, la fiche reçoit l'XP du seuil de K.")} ${resume}</p>
+        <label style="display:block;font-weight:600;margin-bottom:4px;">${tl("Paliers de création")}</label>
+        <p style="margin:0 0 6px;font-size:.8em;color:#999;">${tl("Paliers de création selon le perso le plus haut du joueur : niveau max de création et nombre de persos autorisés par palier.")} ${resume}</p>
         <button type="button" class="scwm-niveaux-creation"
                 style="padding:4px 12px;border-radius:4px;cursor:pointer;
                        border:1px solid rgba(201,162,39,0.4);background:rgba(201,162,39,0.12);color:#c9a227;">
@@ -2238,15 +2236,16 @@ function wireCategoryForm(category, root) {
     // Niveaux de création : ouvrir la fenêtre d'édition de la liste.
     root.querySelector(".scwm-niveaux-creation")?.addEventListener("click", async (e) => {
         e.preventDefault();
+        // IMPORTANT : capturer le bloc AVANT l'await (après, e.currentTarget est null).
+        const bloc = e.currentTarget?.closest(".scwm-set");
         await ouvrirConfigNiveaux();
         // Rafraîchit le résumé affiché sous le bouton.
-        const bloc = e.currentTarget.closest(".scwm-set");
         const p = bloc?.querySelector("p");
         if (p) {
             let n = 1;
             try { const v = game.settings.get(MOD, "creationLevels"); if (Array.isArray(v) && v.length) n = v.length; } catch (_) {}
-            const base = tl("Niveaux proposés au joueur à la création (1, 3, 5…) et critères pour débloquer les niveaux supérieurs. À la création d'un niveau K, la fiche reçoit l'XP du seuil de K.");
-            const resume = n <= 1 ? tl("Un seul niveau (niveau 1) : le champ niveau n'apparaît pas à la création.") : tl("{0} niveaux proposés à la création.", n);
+            const base = tl("Paliers de création selon le perso le plus haut du joueur : niveau max de création et nombre de persos autorisés par palier.");
+            const resume = tl("{0} palier(s) configuré(s).", n);
             p.textContent = `${base} ${resume}`;
         }
     });

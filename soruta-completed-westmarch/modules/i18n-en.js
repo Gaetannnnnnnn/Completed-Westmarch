@@ -2,6 +2,8 @@
 // Généré à partir des textes du code ; une entrée absente reste en français.
 // © 2026 Soruta.
 export default {
+ "{0} palier(s) configuré(s).": "{0} tier(s) configured.",
+ "Paliers de création selon le perso le plus haut du joueur : niveau max de création et nombre de persos autorisés par palier.": "Creation tiers based on the player's highest character: max creation level and number of characters allowed per tier.",
  "Tu as déjà {0} personnage(s) — le maximum pour ton palier (perso le plus haut : niveau {1}). Fais monter un personnage pour débloquer le palier suivant.": "You already have {0} character(s) — the maximum for your tier (highest character: level {1}). Level up a character to unlock the next tier.",
  "(jusqu'au niveau {0})": "(up to level {0})",
  "perso le plus haut ≥ niv.": "highest character ≥ lvl",

@@ -281,10 +281,12 @@ function injecter(app, html) {
 const nomFichier = (p) => { try { return decodeURIComponent(String(p).split("/").pop()).replace(/\.[^.]+$/, ""); } catch { return String(p); } };
 
 function scenesAvecMusique() {
-    return game.scenes.filter(s => String(lireCfg(s).path ?? "").trim())
-        .map(s => ({ s, cfg: lireCfg(s), ici: game.users.filter(u => u.active && u.viewedScene === s.id) }))
-        .filter(x => x.ici.length)
-        .sort((a, b) => b.ici.length - a.ici.length || a.s.name.localeCompare(b.s.name));
+    // Uniquement la scène que CE MJ regarde (pas toutes les scènes). Le panneau
+    // se redessine à chaque changement de scène (hook updateUser → viewedScene).
+    const maScene = game.user?.viewedScene ?? canvas?.scene?.id ?? null;
+    if (!maScene) return [];
+    return game.scenes.filter(s => s.id === maScene && String(lireCfg(s).path ?? "").trim())
+        .map(s => ({ s, cfg: lireCfg(s), ici: game.users.filter(u => u.active && u.viewedScene === s.id) }));
 }
 
 function sectionPlaylists(app, html) {

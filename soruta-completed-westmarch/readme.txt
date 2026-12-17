@@ -3,7 +3,7 @@
                    Module Foundry VTT — Privé
 ================================================================================
 
-Version : 7.4.1
+Version : 7.4.2
 Auteur  : Soruta (Discord : s0ruta)
 Système : dnd5e sur Foundry VTT v13+ (ciblé v14)
 Accès   : © 2026 Soruta — Tous droits réservés. Usage personnel autorisé.
@@ -217,6 +217,12 @@ Tout diagnostic doit passer par le compte GM en reproduisant l'interaction UI.
 ================================================================================
                    COMPLETED WESTMARCH — MISES À JOUR
 ================================================================================
+
+v7.4.2 | 2026-12-17
+   - Musique de scène : le panneau « Musiques de scène » (onglet Playlists)
+     n'affiche plus que la scène que le MJ regarde, au lieu de toutes les
+     scènes. Il se met à jour à chaque changement de scène.
+     Fichier : modules/scenemusic.js.
 
 v7.4.1 | 2026-12-14
    - Correctif — plantage « currentTarget is null » en fermant la fenêtre

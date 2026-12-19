@@ -2,6 +2,18 @@
 // Généré à partir des textes du code ; une entrée absente reste en français.
 // © 2026 Soruta.
 export default {
+ "Jouée pour les joueurs et MJ d'un groupe présents sur cette scène. Elle s'arrête en quittant la scène, et continue sans coupure si la scène suivante a la même musique. Chaque groupe peut la mettre en pause de son côté (onglet Playlists), en plus d'une éventuelle musique de groupe qui joue par-dessus.": "Played for the players and GMs of a group present on this scene. It stops when leaving the scene, and continues seamlessly if the next scene has the same music. Each group can pause it on its side (Playlists tab), on top of an optional group music playing over it.",
+ "coupée (scène)": "off (scene)",
+ "en pause pour le groupe": "paused for the group",
+ "Mettre en pause la musique de la scène pour ce groupe": "Pause the scene music for this group",
+ "aucune musique de groupe": "no group music",
+ "en pause": "paused",
+ "Relancer la musique du groupe": "Resume the group music",
+ "Mettre en pause la musique du groupe": "Pause the group music",
+ "Mettre une musique de groupe (en plus de la scène)": "Set a group music (on top of the scene)",
+ "Arrêter la musique du groupe": "Stop the group music",
+ "Aucune musique de groupe.": "No group music.",
+ "Volume de la musique du groupe": "Group music volume",
  "{0} palier(s) configuré(s).": "{0} tier(s) configured.",
  "Paliers de création selon le perso le plus haut du joueur : niveau max de création et nombre de persos autorisés par palier.": "Creation tiers based on the player's highest character: max creation level and number of characters allowed per tier.",
  "Tu as déjà {0} personnage(s) — le maximum pour ton palier (perso le plus haut : niveau {1}). Fais monter un personnage pour débloquer le palier suivant.": "You already have {0} character(s) — the maximum for your tier (highest character: level {1}). Level up a character to unlock the next tier.",

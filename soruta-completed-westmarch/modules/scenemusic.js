@@ -3,36 +3,31 @@ import { journal } from "./log.js";
 import { tl } from "./i18n.js";
 import { _openPlaylistBrowser } from "./sceneaudio.js";
 // ============================================================
-// scenemusic.js — Musique de scène (pour le groupe qui la regarde)
+// scenemusic.js — Musique de scène + musique de groupe (DEUX COUCHES)
 //
-// Foundry ne lance la musique d'une scène (playlist / son de l'onglet
-// Ambiance) que quand la scène est ACTIVÉE, et pour tout le monde. En West
-// Marches, chaque groupe est sur sa propre scène, rarement l'active.
+// Foundry ne lance la musique d'une scène que quand elle est ACTIVÉE, et pour
+// tout le monde. En West Marches, chaque groupe est sur sa propre scène.
 //
-// Ici, la musique est réglée dans la configuration de la scène, onglet
-// « Autres » (v14 ; « Ambiance » en v13), et elle est jouée chez CHAQUE
-// personne qui a cette scène à l'écran : le groupe qui y est, que la scène
-// soit active ou non. Elle s'arrête (fondu) quand on quitte la scène ; si la
-// scène suivante a la même musique, elle continue sans coupure.
+// Ici, DEUX couches audio indépendantes jouent EN MÊME TEMPS chez un auditeur
+// qui est sur une scène ET dans un groupe :
+//   1) COUCHE SCÈNE  : la musique réglée sur la scène (onglet « Autres »).
+//      Jouée chez les joueurs ET MJ du groupe présents sur la scène.
+//   2) COUCHE GROUPE : une musique propre au groupe, EN PLUS de la scène
+//      (pas à la place), avec file d'attente / volume / boucle.
 //
-// Lecture locale sur chaque client, dans le canal « Musique » de Foundry : le
-// curseur de volume « Musique » de chaque joueur s'applique. Aucune diffusion
-// réseau, aucun document Playlist n'est modifié.
+// Le MJ d'un groupe peut mettre en pause, pour son groupe, chaque couche
+// SÉPARÉMENT (pause scène / pause groupe), depuis l'onglet Playlists.
 //
-// Réglages par scène (flag sceneMusic) : fichier, volume, boucle, fondu,
-// arrêtée, jouer aussi chez le MJ. Réglage du module : enableSceneMusic.
-//
-// Le MJ la pilote depuis l'onglet Playlists : section « Musiques de scène »
-// (scènes réglées où se trouve quelqu'un) avec arrêt / relance et volume
-// POUR TOUT LE MONDE, et section « Musique du groupe » (le groupe du MJ qui
-// regarde, lui seul) : pause, autre musique, boucle ou volume pour ce
-// groupe seulement (voir partyMusic plus bas).
+// Lecture locale sur chaque client, dans le canal « Musique » de Foundry.
+// Aucune diffusion réseau, aucun document Playlist modifié.
 // © 2026 Soruta.
 // ============================================================
 
 const FLAG = "sceneMusic";
+const PFLAG = "partyMusic";
 const actif = () => { try { return game.settings.get(MOD, "enableSceneMusic") !== false; } catch { return false; } };
 const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
+const clamp01 = (v) => Math.min(1, Math.max(0, Number(v) || 0));
 const DEFAUT = { path: "", volume: 0.5, loop: true, fade: 2, gm: true, stopped: false };
 
 function lireCfg(scene) {
@@ -41,75 +36,76 @@ function lireCfg(scene) {
 }
 
 // ------------------------------------------------------------------
-// LECTURE
+// MOTEUR DE LECTURE — deux « canaux » indépendants (scène, groupe).
+// Chaque canal : { courant: {path, sound}|null, jeton } ; le jeton annule une
+// lecture devenue obsolète (changements rapides).
 // ------------------------------------------------------------------
-let _courant = null;     // { path, sound }
-let _jeton = 0;          // annule une lecture devenue obsolète (changements de scène rapides)
-
+const chScene = { courant: null, jeton: 0 };
+const chGroupe = { courant: null, jeton: 0 };
 const ARRETES = new WeakSet();   // sons arrêtés volontairement (pas une « fin » de morceau)
-async function arreter(fadeS = 1) {
-    const c = _courant; _courant = null;
+
+async function arreterCanal(ch, fadeS = 1) {
+    const c = ch.courant; ch.courant = null;
     if (!c?.sound) return;
     ARRETES.add(c.sound);
-    // Pas d'attente : l'ancienne musique s'éteint pendant que la nouvelle monte (fondu enchaîné).
+    // Pas d'attente : l'ancienne musique s'éteint pendant que la nouvelle monte.
     try { Promise.resolve(c.sound.stop({ fade: Math.max(0, fadeS) * 1000 })).catch(() => {}); }
     catch { try { c.sound.stop(); } catch { /* */ } }
 }
 
-// ------------------------------------------------------------------
-// GROUPES (parties) : contrôle de la musique PAR GROUPE
-// Le groupe d'un utilisateur = flag partyId (id du MJ chef du groupe).
-// L'état musical du groupe est stocké sur le MJ chef : flag partyMusic
-//   { mode: "scene" | "stopped" | "custom", path, volume, loop }
-//   - scene   : le groupe entend la musique de la scène où il est (suit
-//               l'arrêt global de la scène) — mode posé à la création ;
-//   - stopped : arrêtée pour CE groupe seulement ;
-//   - custom  : une autre musique pour ce groupe seulement (quelle que soit
-//               la scène, même si la musique de la scène est arrêtée).
-// Sans groupe (ou groupe sans état) : la musique de la scène, réglage global.
-// ------------------------------------------------------------------
-const PFLAG = "partyMusic";
-export const chefDe = (user) => { const pid = user?.getFlag?.(MOD, "partyId"); return pid ? game.users.get(pid) ?? null : null; };
-export const etatGroupe = (chef) => chef?.getFlag?.(MOD, PFLAG) ?? null;
-// Passe au morceau suivant de la file d'attente du groupe. Renvoie false si
-// la file est vide.
-export async function avancerFile(chefId) {
-    const e = etatGroupe(game.users.get(chefId));
-    const file = e?.queue ?? [];
-    if (!file.length) return false;
-    const [suivant, ...reste] = file;
-    await definirEtatGroupe(chefId, { ...e, mode: "custom", path: suivant.path, nom: suivant.name, queue: reste, history: avecHistorique(e) });
-    return true;
+// Applique une musique voulue { path, volume, loop, fade, onEnd? } (ou null) sur
+// un canal. Si c'est déjà le bon morceau, met juste volume/boucle à jour.
+async function appliquerCanal(ch, voulue) {
+    const mon = ++ch.jeton;
+    if (!voulue) { await arreterCanal(ch, 1); return; }
+    const vol = clamp01(voulue.volume);
+
+    if (ch.courant?.path === voulue.path && ch.courant.sound?.playing) {
+        try { ch.courant.sound.loop = !!voulue.loop; } catch { /* */ }
+        try { ch.courant.sound.volume = vol; } catch { /* */ }
+        return;
+    }
+    await arreterCanal(ch, Number(voulue.fade) || 1);
+    if (mon !== ch.jeton) return;
+
+    const Sound = foundry.audio?.Sound;
+    if (!Sound) return;
+    try {
+        try { await game.audio?.unlock; } catch { /* attend le premier clic du joueur */ }
+        if (mon !== ch.jeton) return;
+        const ctx = game.audio?.music;
+        const sound = new Sound(voulue.path, ctx ? { context: ctx } : {});
+        await sound.load();
+        if (mon !== ch.jeton) return;
+        await sound.play({ loop: !!voulue.loop, volume: vol, fade: (Number(voulue.fade) || 0) * 1000 });
+        ch.courant = { path: voulue.path, sound };
+        if (typeof voulue.onEnd === "function") {
+            sound.addEventListener?.("end", () => {
+                if (ARRETES.has(sound) || ch.courant?.sound !== sound) return;
+                try { voulue.onEnd(); } catch { /* */ }
+            });
+        }
+    } catch (e) {
+        journal.avert(tl("[{0}] Musique de scène : lecture impossible ({1}).", MOD, voulue.path), e);
+    }
 }
 
-// ---- Historique (bouton ⏮ « Musique précédente ») ----
-// Chaque fois que le groupe change de morceau (suivant, autre musique,
-// retour à la scène), ce qu'il écoutait est mémorisé (20 au plus) :
-//   { path, name } pour un morceau choisi, { scene: true } pour la musique
-//   de la scène.
-const HIST_MAX = 20;
-const entreeCourante = (e) => (e?.mode === "custom" && e.path) ? { path: e.path, name: e.nom ?? "" }
-    : (!e || !e.mode || e.mode === "scene") ? { scene: true } : null;
-export function avecHistorique(e) {
-    const h = [...(e?.history ?? [])];
-    const c = entreeCourante(e);
-    const dernier = h[h.length - 1];
-    if (c && !(dernier && (c.scene ? dernier.scene : dernier.path === c.path))) h.push(c);
-    return h.slice(-HIST_MAX);
-}
-// Revient au morceau précédent ; le morceau en cours repasse en tête de la
-// file d'attente (⏭ le retrouve). Renvoie false si l'historique est vide.
-export async function morceauPrecedent(chefId) {
-    const e = etatGroupe(game.users.get(chefId));
-    const h = [...(e?.history ?? [])];
-    if (!h.length) return false;
-    const prec = h.pop();
-    const c = entreeCourante(e);
-    const queue = (c && !c.scene) ? [c, ...(e.queue ?? [])] : [...(e.queue ?? [])];
-    if (prec.scene) await definirEtatGroupe(chefId, { ...e, mode: "scene", history: h, queue });
-    else await definirEtatGroupe(chefId, { ...e, mode: "custom", path: prec.path, nom: prec.name, history: h, queue });
-    return true;
-}
+// ------------------------------------------------------------------
+// GROUPES — état musical du groupe, stocké sur le MJ chef (flag partyMusic) :
+//   {
+//     scenePaused: bool,                 // couche SCÈNE en pause pour ce groupe
+//     group: {                           // couche GROUPE (absent = aucune)
+//       path, nom, volume, loop, paused, // musique propre au groupe
+//       queue: [{path,name}...],         // file d'attente
+//       history: [{path,name}...]        // historique (bouton ⏮)
+//     }
+//   }
+// Le groupe d'un utilisateur = flag partyId (id du MJ chef). Un chef a
+// partyId === son propre id.
+// ------------------------------------------------------------------
+export const chefDe = (user) => { const pid = user?.getFlag?.(MOD, "partyId"); return pid ? game.users.get(pid) ?? null : null; };
+export const etatGroupe = (chef) => chef?.getFlag?.(MOD, PFLAG) ?? null;
+
 export async function definirEtatGroupe(chefId, etat) {
     const chef = game.users.get(chefId);
     if (!chef || !game.user.isGM) return;
@@ -117,68 +113,99 @@ export async function definirEtatGroupe(chefId, etat) {
     return chef.setFlag(MOD, PFLAG, etat);
 }
 
-// Ce que CE client doit entendre sur cette scène : { path, volume, loop, fade } ou null.
-function musiqueVoulue(scene) {
+// ---- Historique / file d'attente de la couche groupe ----
+const HIST_MAX = 20;
+function avecHistoriqueGroupe(g) {
+    const h = [...(g?.history ?? [])];
+    if (g?.path) {
+        const c = { path: g.path, name: g.nom ?? "" };
+        const dernier = h[h.length - 1];
+        if (!(dernier && dernier.path === c.path)) h.push(c);
+    }
+    return h.slice(-HIST_MAX);
+}
+// Passe au morceau suivant de la file. Renvoie false si la file est vide.
+export async function avancerFile(chefId) {
+    const pm = etatGroupe(game.users.get(chefId));
+    const g = pm?.group;
+    if (!g || !(g.queue?.length)) return false;
+    const [suivant, ...reste] = g.queue;
+    await definirEtatGroupe(chefId, { ...pm, group: {
+        ...g, path: suivant.path, nom: suivant.name ?? "", queue: reste, history: avecHistoriqueGroupe(g)
+    } });
+    return true;
+}
+// Revient au morceau précédent ; le morceau en cours repasse en tête de file.
+export async function morceauPrecedent(chefId) {
+    const pm = etatGroupe(game.users.get(chefId));
+    const g = pm?.group;
+    const h = [...(g?.history ?? [])];
+    if (!g || !h.length) return false;
+    const prec = h.pop();
+    const queue = g.path ? [{ path: g.path, name: g.nom ?? "" }, ...(g.queue ?? [])] : [...(g.queue ?? [])];
+    await definirEtatGroupe(chefId, { ...pm, group: {
+        ...g, path: prec.path, nom: prec.name ?? "", history: h, queue
+    } });
+    return true;
+}
+
+// Qui fait avancer la file ? UN seul client : le MJ connecté du groupe au plus
+// petit id (le chef s'il est là, sinon un autre MJ du groupe). Évite les
+// doublons et fait avancer la file même si le chef est absent (#2).
+function estAvanceur(chefId) {
+    if (!game.user.isGM) return false;
+    const ids = game.users
+        .filter(u => u.isGM && u.active && (u.id === chefId || u.getFlag(MOD, "partyId") === chefId))
+        .map(u => u.id).sort();
+    return ids.length > 0 && ids[0] === game.user.id;
+}
+
+// ------------------------------------------------------------------
+// CE QUE CE CLIENT DOIT ENTENDRE — une fonction par couche.
+// ------------------------------------------------------------------
+// Couche SCÈNE : la musique de la scène, pour les joueurs ET MJ du groupe
+// présents dessus. Null si : module off, pas de scène, pas dans un groupe,
+// scène sans musique, scène coupée globalement, pause scène du groupe, ou
+// « pas chez le MJ » (gm=false) pour un MJ.
+function musiqueScene(scene) {
     if (!actif() || !scene) return null;
-    const cfg = lireCfg(scene);
-    if (game.user.isGM && cfg.gm === false && !chefDe(game.user)) return null;
     const chef = chefDe(game.user);
-    const pm = etatGroupe(chef);
-    const fade = Number(cfg.fade) || 2;
-    // File d'attente non vide : le morceau en cours ne boucle pas, pour que
-    // le suivant puisse démarrer à la fin.
-    const attente = (pm?.queue?.length ?? 0) > 0;
-    const groupe = pm ? chef.id : null;
-    if (pm?.mode === "stopped") return null;
-    if (pm?.mode === "custom" && pm.path) {
-        return { path: pm.path, volume: pm.volume ?? 0.5, loop: pm.loop !== false && !attente, fade, groupe };
-    }
+    if (!chef) return null;                               // doit être dans un groupe
+    if (etatGroupe(chef)?.scenePaused) return null;       // couche scène en pause pour ce groupe
+    const cfg = lireCfg(scene);
     if (!cfg.path || cfg.stopped) return null;
-    // « Pas chez le MJ » : sauf pour le MJ chef quand une file d'attente
-    // attend la fin du morceau (c'est sa lecture qui déclenche le suivant).
-    if (game.user.isGM && cfg.gm === false && !(attente && groupe === game.user.id)) return null;
-    return { path: cfg.path, volume: pm?.volume ?? cfg.volume, loop: (pm?.loop ?? cfg.loop) && !attente, fade, groupe };
+    if (game.user.isGM && cfg.gm === false) return null;  // « pas chez le MJ »
+    return { path: cfg.path, volume: cfg.volume, loop: !!cfg.loop, fade: Number(cfg.fade) || 2 };
 }
 
-async function appliquer(scene) {
-    const mon = ++_jeton;
-    const voulue = musiqueVoulue(scene);
-    const cfg = voulue ?? lireCfg(scene);
-    const veut = !!voulue;
-    const vol = Math.min(1, Math.max(0, Number(cfg.volume) || 0));
-
-    // Même musique que la scène précédente : on continue, réglages mis à jour.
-    if (veut && _courant?.path === cfg.path && _courant.sound?.playing) {
-        try { _courant.sound.loop = !!cfg.loop; } catch { /* */ }
-        try { _courant.sound.volume = vol; } catch { /* */ }
-        return;
-    }
-    await arreter(Number(cfg.fade) || 1);
-    if (!veut || mon !== _jeton) return;
-
-    const Sound = foundry.audio?.Sound;
-    if (!Sound) return;
-    try {
-        try { await game.audio?.unlock; } catch { /* attend le premier clic du joueur */ }
-        if (mon !== _jeton) return;
-        const ctx = game.audio?.music;
-        const sound = new Sound(cfg.path, ctx ? { context: ctx } : {});
-        await sound.load();
-        if (mon !== _jeton) return;
-        await sound.play({ loop: !!cfg.loop, volume: vol, fade: (Number(cfg.fade) || 0) * 1000 });
-        _courant = { path: cfg.path, sound };
-        // Fin naturelle du morceau chez le MJ chef du groupe : il passe au
-        // suivant de la file d'attente (une seule personne décide, pas de doublon).
-        if (voulue?.groupe && voulue.groupe === game.user.id) {
-            sound.addEventListener?.("end", () => {
-                if (ARRETES.has(sound) || _courant?.sound !== sound) return;
-                avancerFile(voulue.groupe).catch(() => {});
-            });
-        }
-    } catch (e) {
-        journal.avert(tl("[{0}] Musique de scène : lecture impossible ({1}).", MOD, cfg.path), e);
-    }
+// Couche GROUPE : la musique propre au groupe, indépendante de la scène (#1).
+// Null si : module off, pas dans un groupe, pas de musique de groupe, ou en pause.
+function musiqueGroupe() {
+    if (!actif()) return null;
+    const chef = chefDe(game.user);
+    if (!chef) return null;
+    const g = etatGroupe(chef)?.group;
+    if (!g || g.paused || !g.path) return null;
+    const attente = (g.queue?.length ?? 0) > 0;
+    return {
+        path: g.path,
+        volume: g.volume ?? 0.5,
+        loop: (g.loop !== false) && !attente,   // en file d'attente : pas de boucle (le suivant doit démarrer)
+        fade: 2,
+        groupe: chef.id
+    };
 }
+
+// Applique les DEUX couches. Débounce pour éviter les coupures quand plusieurs
+// hooks se déclenchent d'affilée (#3).
+function appliquerTout() {
+    const scene = canvas?.scene ?? null;
+    appliquerCanal(chScene, musiqueScene(scene));
+    const g = musiqueGroupe();
+    if (g) g.onEnd = () => { if (estAvanceur(g.groupe)) avancerFile(g.groupe).catch(() => {}); };
+    appliquerCanal(chGroupe, g);
+}
+const replanifier = foundry.utils.debounce(appliquerTout, 150);
 
 // ------------------------------------------------------------------
 // CONFIGURATION DE LA SCÈNE (onglet « Autres »)
@@ -189,7 +216,7 @@ function blocConfig(scene) {
     return `
     <fieldset class="scwm-scene-music">
         <legend><i class="fa-solid fa-music"></i> ${tl("Musique de la scène")}</legend>
-        <p class="hint">${tl("Jouée pour TOUS ceux qui ont cette scène à l'écran, même si elle n'est pas active. Elle s'arrête en quittant la scène, et continue sans coupure si la scène suivante a la même musique. Le MJ d'un groupe peut la mettre en pause ou la remplacer pour son groupe seulement, depuis l'onglet Playlists (« Musique du groupe »).")}</p>
+        <p class="hint">${tl("Jouée pour les joueurs et MJ d'un groupe présents sur cette scène. Elle s'arrête en quittant la scène, et continue sans coupure si la scène suivante a la même musique. Chaque groupe peut la mettre en pause de son côté (onglet Playlists), en plus d'une éventuelle musique de groupe qui joue par-dessus.")}</p>
         <div class="form-group">
             <label>${tl("Musique")}</label>
             <div class="form-fields">
@@ -271,12 +298,9 @@ function injecter(app, html) {
 }
 
 // ------------------------------------------------------------------
-// ONGLET PLAYLISTS (MJ) : « Musiques de scène »
-// Les musiques de scène ne sont pas des playlists Foundry (elles sont jouées
-// séparément chez chaque client). Cette section les rend visibles et
-// pilotables : une ligne par scène réglée où quelqu'un se trouve, avec
-// arrêt / relance et volume. Agir modifie le réglage de la scène : tous les
-// clients qui la regardent suivent aussitôt.
+// ONGLET PLAYLISTS (MJ) : « Musiques de scène » (couche scène, réglage global)
+// Une ligne pour la scène que le MJ regarde, avec arrêt / relance et volume
+// POUR TOUT LE MONDE. Séparé de la « Musique du groupe » plus bas.
 // ------------------------------------------------------------------
 const nomFichier = (p) => { try { return decodeURIComponent(String(p).split("/").pop()).replace(/\.[^.]+$/, ""); } catch { return String(p); } };
 
@@ -362,122 +386,142 @@ function groupes() {
     }));
 }
 
+// ------------------------------------------------------------------
+// ONGLET PLAYLISTS (MJ) : « Musique du groupe » (couche groupe + pause scène)
+// Deux pauses séparées : la couche SCÈNE pour le groupe, et la couche GROUPE.
+// La musique de groupe joue EN PLUS de la scène.
+// ------------------------------------------------------------------
 function sectionGroupes(root) {
     root.querySelector(".scwm-smg-sidebar")?.remove();
-    // Groupe concerné : sur une scène qui a une musique configurée, ou avec
-    // une musique à lui.
-    // Scène du groupe : celle où sont les JOUEURS du groupe (le MJ chef peut
-    // regarder ailleurs), de préférence une scène qui a une musique.
-    const sceneDe = (g) => sceneDuGroupe(g.chef, g.membres);
-    // Seulement le groupe DU MJ qui regarde (celui dont il fait partie).
     const monGroupe = game.user.getFlag(MOD, "partyId");
-    const liste = groupes().filter(g => g.chef.id === monGroupe)
-        .filter(g => g.etat?.mode === "custom" || g.etat?.mode === "stopped" || g.etat?.queue?.length
-            || String(lireCfg(sceneDe(g)).path ?? "").trim());
-    if (!liste.length) return;
-    const lignes = liste.map(({ chef, membres, etat }) => {
-        const enLigne = [chef, ...membres].filter(u => u.active);
-        const scene = sceneDuGroupe(chef, membres);
-        const cfgScene = scene ? lireCfg(scene) : null;
-        const mode = etat?.mode ?? "scene";
-        let quoi;
-        if (mode === "stopped") quoi = `<i class="fa-solid fa-volume-xmark"></i> ${tl("arrêtée pour ce groupe")}`;
-        else if (mode === "custom") quoi = `<i class="fa-solid fa-music"></i> ${esc(etat.nom || nomFichier(etat.path))} <em>(${tl("musique du groupe")})</em>`;
-        else if (cfgScene?.path) quoi = `<i class="fa-solid fa-map"></i> ${esc(nomFichier(cfgScene.path))}${cfgScene.stopped ? ` — ${tl("arrêtée (scène)")}` : ""}`;
-        else quoi = `<i class="fa-solid fa-map"></i> <em>${tl("pas de musique sur la scène")}</em>`;
-        const vol = Number(etat?.volume ?? (mode === "custom" ? 0.5 : cfgScene?.volume ?? 0.5));
-        const boucle = mode === "custom" ? etat?.loop !== false : (etat?.loop ?? cfgScene?.loop ?? true);
-        return `<li class="scwm-smg-ligne" data-chef="${esc(chef.id)}" style="display:flex;flex-direction:column;gap:3px;padding:4px 6px;border-bottom:1px solid rgba(255,255,255,.08);${mode === "stopped" ? "opacity:.65;" : ""}">
-            <div style="display:flex;align-items:center;gap:6px;">
-                <div style="flex:1;min-width:0;">
-                    <div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${tl("Groupe de {0}", esc(chef.name))}
-                        <span style="font-weight:400;font-size:11px;opacity:.7;" data-tooltip="${esc([chef, ...membres].map(u => u.name).join(", "))}"><i class="fa-solid fa-users"></i> ${membres.length + 1}${scene ? ` · ${esc(scene.name)}` : ""}</span></div>
-                    <div style="font-size:11px;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${quoi}</div>
-                </div>
-            </div>
-            <div style="display:flex;align-items:center;gap:4px;">
-                <button type="button" class="scwm-smg-act" data-act="${mode === "stopped" ? "scene" : "stop"}" data-tooltip="${mode === "stopped" ? tl("Relancer la musique de la scène pour ce groupe") : tl("Arrêter la musique pour ce groupe seulement")}"
-                    style="flex:0 0 26px;width:26px;height:24px;padding:0;margin:0;"><i class="fa-solid ${mode === "stopped" ? "fa-play" : "fa-stop"}"></i></button>
-                <button type="button" class="scwm-smg-act" data-act="autre" data-tooltip="${tl("Jouer une autre musique pour ce groupe seulement")}"
-                    style="flex:0 0 26px;width:26px;height:24px;padding:0;margin:0;"><i class="fa-solid fa-list"></i></button>
-                ${(() => {
-                    const prec = (etat?.history ?? []).at(-1);
-                    const nomPrec = prec ? (prec.scene ? tl("musique de la scène") : (prec.name || nomFichier(prec.path))) : "";
-                    return `<button type="button" class="scwm-smg-act" data-act="prec" ${prec ? "" : "disabled"}
-                        data-tooltip="${prec ? esc(tl("Musique précédente : {0}", nomPrec)) : tl("Aucune musique précédente")}"
-                        style="flex:0 0 26px;width:26px;height:24px;padding:0;margin:0;"><i class="fa-solid fa-backward-step"></i></button>`;
-                })()}
-                <button type="button" class="scwm-smg-act" data-act="skip" data-tooltip="${(etat?.queue?.length) ? tl("Passer au morceau suivant de la file d'attente") : (mode === "custom" ? tl("Passer : revenir à la musique de la scène") : tl("File d'attente vide"))}"
-                    ${(etat?.queue?.length || mode === "custom") ? "" : "disabled"}
-                    style="flex:0 0 26px;width:26px;height:24px;padding:0;margin:0;"><i class="fa-solid fa-forward-step"></i></button>
-                ${mode === "custom" ? `<button type="button" class="scwm-smg-act" data-act="scene" data-tooltip="${tl("Revenir à la musique de la scène")}"
-                    style="flex:0 0 26px;width:26px;height:24px;padding:0;margin:0;"><i class="fa-solid fa-rotate-left"></i></button>` : ""}
-                <button type="button" class="scwm-smg-act" data-act="boucle" data-tooltip="${boucle ? tl("En boucle : cliquer pour jouer une seule fois") : tl("Une seule fois : cliquer pour jouer en boucle")}"
-                    style="flex:0 0 26px;width:26px;height:24px;padding:0;margin:0;${boucle ? "color:#6aa8e8;border-color:#6aa8e8;" : "opacity:.6;"}"><i class="fa-solid fa-repeat"></i></button>
-                <input type="range" class="scwm-smg-volume" min="0" max="1" step="0.05" value="${vol}" data-tooltip="${tl("Volume pour ce groupe")}" style="flex:1;margin:0;">
-            </div>
-            ${(etat?.queue?.length) ? `<div class="scwm-smg-file" style="margin-top:2px;padding:3px 0 0;border-top:1px dashed rgba(106,168,232,.35);">
-                <div style="display:flex;align-items:center;gap:6px;font-size:11px;opacity:.8;">
-                    <i class="fa-solid fa-list-ol"></i> ${tl("File d'attente ({0})", etat.queue.length)}
-                    <a class="scwm-smg-vider" style="margin-left:auto;cursor:pointer;" data-tooltip="${tl("Vider la file d'attente")}"><i class="fa-solid fa-trash"></i></a>
-                </div>
-                <ol style="margin:2px 0 0;padding-left:20px;font-size:11px;">
-                    ${etat.queue.map((q, i) => `<li style="display:flex;align-items:center;gap:4px;">
-                        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" data-tooltip="${esc(q.path)}">${esc(q.name || nomFichier(q.path))}</span>
-                        <a class="scwm-smg-retirer" data-i="${i}" style="cursor:pointer;opacity:.7;" data-tooltip="${tl("Retirer de la file")}"><i class="fa-solid fa-xmark"></i></a>
-                    </li>`).join("")}
-                </ol>
-            </div>` : ""}
-        </li>`;
-    }).join("");
+    if (!monGroupe) return;
+    const g = groupes().find(x => x.chef.id === monGroupe);
+    if (!g) return;
+    const { chef, membres } = g;
+    const pm = etatGroupe(chef) ?? {};
+    const grp = pm.group ?? null;
+    const scene = sceneDuGroupe(chef, membres);
+    const cfgScene = scene ? lireCfg(scene) : null;
+    const aMusiqueScene = !!(cfgScene?.path);
+    const scenePaused = !!pm.scenePaused;
+    const grpActif = !!(grp?.path);
+    const grpPaused = !!(grp?.paused);
+    const vol = Number(grp?.volume ?? 0.5);
+    const boucle = grp ? grp.loop !== false : true;
+
+    // --- Ligne couche SCÈNE ---
+    const etatScene = !aMusiqueScene
+        ? `<em>${tl("pas de musique sur la scène")}</em>`
+        : (cfgScene.stopped
+            ? `${esc(nomFichier(cfgScene.path))} — ${tl("coupée (scène)")}`
+            : (scenePaused ? `${esc(nomFichier(cfgScene.path))} — ${tl("en pause pour le groupe")}` : esc(nomFichier(cfgScene.path))));
+    const ligneScene = `<div style="display:flex;align-items:center;gap:6px;padding:2px 0;${scenePaused ? "opacity:.6;" : ""}">
+        <button type="button" class="scwm-smg-act" data-act="scene-pause" ${aMusiqueScene ? "" : "disabled"}
+            data-tooltip="${scenePaused ? tl("Relancer la musique de la scène pour ce groupe") : tl("Mettre en pause la musique de la scène pour ce groupe")}"
+            style="flex:0 0 26px;width:26px;height:24px;padding:0;margin:0;"><i class="fa-solid ${scenePaused ? "fa-play" : "fa-pause"}"></i></button>
+        <div style="flex:1;min-width:0;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+            <i class="fa-solid fa-map"></i> ${etatScene}</div>
+    </div>`;
+
+    // --- Ligne couche GROUPE ---
+    const etatGrp = grpActif
+        ? `${esc(grp.nom || nomFichier(grp.path))}${grpPaused ? ` — ${tl("en pause")}` : ""}`
+        : `<em>${tl("aucune musique de groupe")}</em>`;
+    const prec = (grp?.history ?? []).at(-1);
+    const nomPrec = prec ? (prec.name || nomFichier(prec.path)) : "";
+    const peutSkip = (grp?.queue?.length) || grpActif;
+    const ligneGroupe = `<div style="display:flex;align-items:center;gap:6px;padding:2px 0;${grpPaused ? "opacity:.6;" : ""}">
+        <div style="flex:1;min-width:0;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+            <i class="fa-solid fa-users"></i> ${etatGrp}</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:4px;">
+        <button type="button" class="scwm-smg-act" data-act="group-pause" ${grpActif ? "" : "disabled"}
+            data-tooltip="${grpPaused ? tl("Relancer la musique du groupe") : tl("Mettre en pause la musique du groupe")}"
+            style="flex:0 0 26px;width:26px;height:24px;padding:0;margin:0;"><i class="fa-solid ${grpPaused ? "fa-play" : "fa-pause"}"></i></button>
+        <button type="button" class="scwm-smg-act" data-act="autre" data-tooltip="${tl("Mettre une musique de groupe (en plus de la scène)")}"
+            style="flex:0 0 26px;width:26px;height:24px;padding:0;margin:0;"><i class="fa-solid fa-list"></i></button>
+        <button type="button" class="scwm-smg-act" data-act="prec" ${prec ? "" : "disabled"}
+            data-tooltip="${prec ? esc(tl("Musique précédente : {0}", nomPrec)) : tl("Aucune musique précédente")}"
+            style="flex:0 0 26px;width:26px;height:24px;padding:0;margin:0;"><i class="fa-solid fa-backward-step"></i></button>
+        <button type="button" class="scwm-smg-act" data-act="skip" ${peutSkip ? "" : "disabled"}
+            data-tooltip="${(grp?.queue?.length) ? tl("Passer au morceau suivant de la file d'attente") : (grpActif ? tl("Arrêter la musique du groupe") : tl("File d'attente vide"))}"
+            style="flex:0 0 26px;width:26px;height:24px;padding:0;margin:0;"><i class="fa-solid fa-forward-step"></i></button>
+        <button type="button" class="scwm-smg-act" data-act="boucle" ${grpActif ? "" : "disabled"}
+            data-tooltip="${boucle ? tl("En boucle : cliquer pour jouer une seule fois") : tl("Une seule fois : cliquer pour jouer en boucle")}"
+            style="flex:0 0 26px;width:26px;height:24px;padding:0;margin:0;${boucle ? "color:#6aa8e8;border-color:#6aa8e8;" : "opacity:.6;"}"><i class="fa-solid fa-repeat"></i></button>
+        <input type="range" class="scwm-smg-volume" min="0" max="1" step="0.05" value="${vol}" data-tooltip="${tl("Volume de la musique du groupe")}" style="flex:1;margin:0;">
+    </div>
+    ${(grp?.queue?.length) ? `<div class="scwm-smg-file" style="margin-top:2px;padding:3px 0 0;border-top:1px dashed rgba(106,168,232,.35);">
+        <div style="display:flex;align-items:center;gap:6px;font-size:11px;opacity:.8;">
+            <i class="fa-solid fa-list-ol"></i> ${tl("File d'attente ({0})", grp.queue.length)}
+            <a class="scwm-smg-vider" style="margin-left:auto;cursor:pointer;" data-tooltip="${tl("Vider la file d'attente")}"><i class="fa-solid fa-trash"></i></a>
+        </div>
+        <ol style="margin:2px 0 0;padding-left:20px;font-size:11px;">
+            ${grp.queue.map((q, i) => `<li style="display:flex;align-items:center;gap:4px;">
+                <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" data-tooltip="${esc(q.path)}">${esc(q.name || nomFichier(q.path))}</span>
+                <a class="scwm-smg-retirer" data-i="${i}" style="cursor:pointer;opacity:.7;" data-tooltip="${tl("Retirer de la file")}"><i class="fa-solid fa-xmark"></i></a>
+            </li>`).join("")}
+        </ol>
+    </div>` : ""}`;
+
     const sec = document.createElement("section");
     sec.className = "scwm-smg-sidebar";
     sec.style.cssText = "margin:0 6px 6px;border:1px solid rgba(106,168,232,.45);border-radius:5px;background:rgba(0,0,0,.2);";
     sec.innerHTML = `<header style="display:flex;align-items:center;gap:6px;padding:4px 6px;font-weight:600;border-bottom:1px solid rgba(106,168,232,.3);">
-            <i class="fa-solid fa-users"></i> ${tl("Musique du groupe")}</header>
-        <ol style="list-style:none;margin:0;padding:0;">${lignes}</ol>`;
-    sec.querySelectorAll(".scwm-smg-ligne").forEach(li => {
-        const chefId = li.dataset.chef;
-        const etat = () => etatGroupe(game.users.get(chefId)) ?? { mode: "scene" };
-        li.querySelectorAll(".scwm-smg-act").forEach(b => b.addEventListener("click", async (ev) => {
-            ev.preventDefault();
-            const act = b.dataset.act;
-            if (act === "stop")  return definirEtatGroupe(chefId, { ...etat(), mode: "stopped" });
-            if (act === "scene") return definirEtatGroupe(chefId, { ...etat(), mode: "scene", history: avecHistorique(etat()) });
-            if (act === "prec") {
-                if (!(await morceauPrecedent(chefId))) ui.notifications?.info(tl("Aucune musique précédente."));
-                return;
-            }
-            if (act === "boucle") {
-                const e = etat();
-                const chef = game.users.get(chefId);
-                const sc = game.scenes.get([chef, ...game.users.filter(u => u.getFlag(MOD, "partyId") === chefId)].find(u => u?.active && u.viewedScene)?.viewedScene);
-                const actuelle = e.mode === "custom" ? e.loop !== false : (e.loop ?? (sc ? lireCfg(sc).loop : true));
-                return definirEtatGroupe(chefId, { ...e, loop: !actuelle });
-            }
-            if (act === "autre") {
-                _openPlaylistBrowser(
-                    (path, name) => definirEtatGroupe(chefId, { ...etat(), mode: "custom", path, nom: name, volume: etat().volume ?? 0.5, loop: etat().loop ?? true, history: avecHistorique(etat()) }),
-                    {
-                        titre: tl("Musique du groupe — choisir ou mettre en file d'attente"),
-                        onQueue: (path, name) => { const e = etat(); return definirEtatGroupe(chefId, { ...e, queue: [...(e.queue ?? []), { path, name }] }); }
-                    });
-            }
-            if (act === "skip") {
-                if (await avancerFile(chefId)) return;
-                const e = etat();
-                if (e.mode === "custom") return definirEtatGroupe(chefId, { ...e, mode: "scene", queue: [], history: avecHistorique(e) });
-                ui.notifications?.info(tl("File d'attente vide."));
-            }
-        }));
-        li.querySelector(".scwm-smg-vider")?.addEventListener("click", () => definirEtatGroupe(chefId, { ...etat(), queue: [] }));
-        li.querySelectorAll(".scwm-smg-retirer").forEach(x => x.addEventListener("click", () => {
-            const e = etat(); const q = [...(e.queue ?? [])]; q.splice(Number(x.dataset.i), 1);
-            definirEtatGroupe(chefId, { ...e, queue: q });
-        }));
-        li.querySelector(".scwm-smg-volume")?.addEventListener("change", (ev) =>
-            definirEtatGroupe(chefId, { ...etat(), volume: Number(ev.currentTarget.value) }));
+            <i class="fa-solid fa-users"></i> ${tl("Musique du groupe")}
+            <span style="font-weight:400;font-size:11px;opacity:.7;" data-tooltip="${esc([chef, ...membres].map(u => u.name).join(", "))}">${tl("Groupe de {0}", esc(chef.name))} · ${membres.length + 1}${scene ? ` · ${esc(scene.name)}` : ""}</span></header>
+        <div style="padding:4px 8px;">${ligneScene}${ligneGroupe}</div>`;
+
+    const chefId = chef.id;
+    const etat = () => etatGroupe(game.users.get(chefId)) ?? {};
+    sec.querySelectorAll(".scwm-smg-act").forEach(b => b.addEventListener("click", async (ev) => {
+        ev.preventDefault();
+        const act = b.dataset.act;
+        const e = etat();
+        const gg = e.group ?? null;
+        if (act === "scene-pause") return definirEtatGroupe(chefId, { ...e, scenePaused: !e.scenePaused });
+        if (act === "group-pause") { if (!gg?.path) return; return definirEtatGroupe(chefId, { ...e, group: { ...gg, paused: !gg.paused } }); }
+        if (act === "boucle") { if (!gg) return; return definirEtatGroupe(chefId, { ...e, group: { ...gg, loop: !(gg.loop !== false) } }); }
+        if (act === "prec") { if (!(await morceauPrecedent(chefId))) ui.notifications?.info(tl("Aucune musique précédente.")); return; }
+        if (act === "autre") {
+            _openPlaylistBrowser(
+                (path, name) => {
+                    const e2 = etat();
+                    definirEtatGroupe(chefId, { ...e2, group: {
+                        ...(e2.group ?? {}), path, nom: name, paused: false,
+                        volume: e2.group?.volume ?? 0.5, loop: e2.group?.loop ?? true,
+                        queue: e2.group?.queue ?? [], history: avecHistoriqueGroupe(e2.group)
+                    } });
+                },
+                {
+                    titre: tl("Musique du groupe — choisir ou mettre en file d'attente"),
+                    onQueue: (path, name) => {
+                        const e2 = etat();
+                        const gg2 = e2.group ?? { queue: [] };
+                        return definirEtatGroupe(chefId, { ...e2, group: { ...gg2, queue: [...(gg2.queue ?? []), { path, name }] } });
+                    }
+                });
+            return;
+        }
+        if (act === "skip") {
+            if (await avancerFile(chefId)) return;
+            if (gg?.path) return definirEtatGroupe(chefId, { ...e, group: { ...gg, path: "", nom: "", history: avecHistoriqueGroupe(gg) } });
+            ui.notifications?.info(tl("Aucune musique de groupe."));
+        }
+    }));
+    sec.querySelector(".scwm-smg-vider")?.addEventListener("click", () => {
+        const e = etat(); if (!e.group) return; definirEtatGroupe(chefId, { ...e, group: { ...e.group, queue: [] } });
     });
+    sec.querySelectorAll(".scwm-smg-retirer").forEach(x => x.addEventListener("click", () => {
+        const e = etat(); if (!e.group) return;
+        const q = [...(e.group.queue ?? [])]; q.splice(Number(x.dataset.i), 1);
+        definirEtatGroupe(chefId, { ...e, group: { ...e.group, queue: q } });
+    }));
+    sec.querySelector(".scwm-smg-volume")?.addEventListener("change", (ev) => {
+        const e = etat(); const v = Number(ev.currentTarget.value);
+        definirEtatGroupe(chefId, { ...e, group: { ...(e.group ?? {}), volume: v } });
+    });
+
     const apres = root.querySelector(".scwm-sm-sidebar");
     if (apres) apres.insertAdjacentElement("afterend", sec);
     else {
@@ -485,6 +529,7 @@ function sectionGroupes(root) {
         if (repere) repere.insertAdjacentElement("beforebegin", sec); else root.prepend(sec);
     }
 }
+
 const rafraichirPlaylists = foundry.utils.debounce(() => {
     if (game.user?.isGM && ui.playlists?.rendered) ui.playlists.render();
 }, 250);
@@ -496,16 +541,16 @@ export function SceneMusicHooks() {
     });
     Hooks.on("closeSceneConfig", () => { arreterTest(); });
 
-    Hooks.on("canvasReady", (canvas) => { appliquer(canvas?.scene ?? null); });
+    // Changement de scène / (re)dessin du canvas : recalcul des deux couches.
+    Hooks.on("canvasReady", () => replanifier());
+
     Hooks.on("updateScene", (scene, changes) => {
         const musique = foundry.utils.hasProperty(changes, `flags.${MOD}.${FLAG}`);
         if (musique || "name" in changes) rafraichirPlaylists();
-        if (!musique || scene.id !== canvas?.scene?.id) return;
-        appliquer(scene);
+        if (musique && scene.id === canvas?.scene?.id) replanifier();
     });
 
-    // Onglet Playlists du MJ : section « Musiques de scène », tenue à jour
-    // quand un joueur change de scène, se connecte ou se déconnecte.
+    // Onglet Playlists du MJ : sections « Musiques de scène » et « Musique du groupe ».
     Hooks.on("renderPlaylistDirectory", (app, html) => {
         try { sectionPlaylists(app, html); } catch (e) { journal.avert(tl("[{0}] Musique de scène (onglet Playlists) :", MOD), e); }
         try {
@@ -513,22 +558,22 @@ export function SceneMusicHooks() {
             if (root && actif() && game.user.isGM) sectionGroupes(root);
         } catch (e) { journal.avert(tl("[{0}] Musique par groupe (onglet Playlists) :", MOD), e); }
     });
+
     Hooks.on("updateUser", (user, changes) => {
-        const groupe = foundry.utils.hasProperty(changes, `flags.${MOD}.${PFLAG}`)
-            || foundry.utils.hasProperty(changes, `flags.${MOD}.partyId`)
-            || foundry.utils.hasProperty(changes, `flags.${MOD}.-=${PFLAG}`)
+        const pmChange = foundry.utils.hasProperty(changes, `flags.${MOD}.${PFLAG}`)
+            || foundry.utils.hasProperty(changes, `flags.${MOD}.-=${PFLAG}`);
+        const pidChange = foundry.utils.hasProperty(changes, `flags.${MOD}.partyId`)
             || foundry.utils.hasProperty(changes, `flags.${MOD}.-=partyId`);
-        if ("viewedScene" in changes || "active" in changes || groupe) rafraichirPlaylists();
-        // Mon groupe a changé (j'y entre / en sors), ou l'état musical de mon groupe a changé.
-        if (groupe && (user.id === game.user.id || user.id === game.user.getFlag(MOD, "partyId"))) appliquer(canvas?.scene ?? null);
+        if (pmChange || pidChange || "viewedScene" in changes || "active" in changes) rafraichirPlaylists();
+        // Recalculer MA musique si l'état de MON groupe change, ou si je change de groupe.
+        const monChefId = game.user.getFlag(MOD, "partyId") ?? game.user.id;
+        if ((pmChange && user.id === monChefId) || (pidChange && user.id === game.user.id)) replanifier();
     });
-    Hooks.on("userConnected", () => rafraichirPlaylists());
-    // La barre des scènes se redessine quand un joueur change de scène (ses
-    // pastilles de joueurs) : bon signal pour remettre la section à jour.
+
+    Hooks.on("userConnected", () => { rafraichirPlaylists(); replanifier(); });
     Hooks.on("renderSceneNavigation", () => rafraichirPlaylists());
     Hooks.on("deleteScene", () => rafraichirPlaylists());
-    // Réglage du module désactivé/réactivé : on applique tout de suite.
     Hooks.on("updateSetting", (setting) => {
-        if (setting?.key === `${MOD}.enableSceneMusic`) appliquer(canvas?.scene ?? null);
+        if (setting?.key === `${MOD}.enableSceneMusic`) replanifier();
     });
 }

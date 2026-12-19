@@ -3,7 +3,7 @@
                    Module Foundry VTT — Privé
 ================================================================================
 
-Version : 7.4.2
+Version : 7.5.0
 Auteur  : Soruta (Discord : s0ruta)
 Système : dnd5e sur Foundry VTT v13+ (ciblé v14)
 Accès   : © 2026 Soruta — Tous droits réservés. Usage personnel autorisé.
@@ -217,6 +217,21 @@ Tout diagnostic doit passer par le compte GM en reproduisant l'interaction UI.
 ================================================================================
                    COMPLETED WESTMARCH — MISES À JOUR
 ================================================================================
+
+v7.5.0 | 2026-12-19
+   - Musique : refonte en DEUX COUCHES indépendantes qui jouent en même temps
+     chez un auditeur sur une scène ET dans un groupe :
+       • Couche SCÈNE : la musique de la scène, pour les joueurs et MJ du
+         groupe présents dessus.
+       • Couche GROUPE : une musique propre au groupe, EN PLUS de la scène
+         (file d'attente, volume, boucle).
+     Le MJ du groupe met en pause SÉPARÉMENT chaque couche (pause scène /
+     pause groupe) depuis l'onglet Playlists.
+   - Correctifs : la musique de groupe ne dépend plus de la présence d'une
+     scène ; la file d'attente avance même si le MJ chef est absent (un MJ du
+     groupe au plus petit id prend le relais) ; application débouncée pour
+     éviter les coupures au changement de scène.
+     Fichier : modules/scenemusic.js.
 
 v7.4.2 | 2026-12-17
    - Musique de scène : le panneau « Musiques de scène » (onglet Playlists)
